@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { getProject, projects } from '../data';
+import { useShowcase } from '../context/ShowcaseContext';
 import { gsap, ScrollTrigger, useGSAP } from '../lib/gsap';
 import { charsIn, revealAll } from '../lib/reveal';
 import { sceneState } from '../lib/scene';
@@ -14,12 +14,14 @@ import { ArrowRight, External, Play } from '../components/Icons';
 
 export default function ProjectPage() {
   const { slug } = useParams();
+  const { getProject } = useShowcase();
   const project = getProject(slug);
   if (!project) return <Navigate to="/systems" replace />;
   return <Inner key={project.slug} slug={project.slug} />;
 }
 
 function Inner({ slug }: { slug: string }) {
+  const { projects, getProject } = useShowcase();
   const p = getProject(slug)!;
   const root = useRef<HTMLDivElement>(null);
   const idx = projects.indexOf(p);
@@ -42,7 +44,6 @@ function Inner({ slug }: { slug: string }) {
       tl.from('.p-hero .lead, .p-meta > div, .p-actions > *', { opacity: 0, y: 20, stagger: 0.07, duration: 0.8, ease: 'power3.out' }, 0.6);
       tl.from('.p-hero .tilt', { opacity: 0, y: 60, rotateX: 14, duration: 1.4, ease: 'power3.out' }, 0.5);
 
-      // hero mock drifts + flattens on scroll
       gsap.to('.p-hero .tilt .frame', {
         rotateX: -4,
         yPercent: -8,
@@ -52,7 +53,6 @@ function Inner({ slug }: { slug: string }) {
 
       revealAll(el);
 
-      // section titles: masked char rise
       gsap.utils.toArray<HTMLElement>('.h2 .char', el).length &&
         gsap.utils.toArray<HTMLElement>('.h2', el).forEach((h) => {
           gsap.fromTo(
@@ -62,7 +62,6 @@ function Inner({ slug }: { slug: string }) {
           );
         });
 
-      // features: soft stagger
       gsap.from('.feature', {
         opacity: 0,
         y: 30,
@@ -72,7 +71,6 @@ function Inner({ slug }: { slug: string }) {
         scrollTrigger: { trigger: '.features', start: 'top 82%', once: true },
       });
 
-      // pinned horizontal gallery (desktop)
       const mm = gsap.matchMedia();
       mm.add('(min-width: 900px)', () => {
         const section = el.querySelector<HTMLElement>('.gallery');
@@ -96,7 +94,6 @@ function Inner({ slug }: { slug: string }) {
         });
       });
 
-      // timeline items
       gsap.from('.timeline li', {
         opacity: 0,
         x: -16,
@@ -117,7 +114,6 @@ function Inner({ slug }: { slug: string }) {
 
   return (
     <div ref={root} style={{ ['--accent' as string]: p.accent }}>
-      {/* HERO */}
       <section className="wrap p-hero">
         <div className="p-hero-row">
           <div>
@@ -161,7 +157,6 @@ function Inner({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {/* METRICS */}
       {p.metrics.length > 0 && (
         <section className="wrap" style={{ paddingBottom: 40 }}>
           <div className="metrics" data-reveal>
@@ -177,7 +172,6 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
-      {/* OVERVIEW */}
       <section className="section">
         <div className="wrap">
           <span className="eyebrow">Overview</span>
@@ -197,7 +191,6 @@ function Inner({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {/* FEATURES */}
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
           <span className="eyebrow">Capabilities</span>
@@ -216,7 +209,6 @@ function Inner({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {/* GALLERY */}
       {p.screens.length > 0 && (
         <section className="gallery">
           <div className="gallery-head">
@@ -254,7 +246,6 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
-      {/* LIVE */}
       {p.live && p.live.length > 0 && (
         <section className="section">
           <div className="wrap">
@@ -269,7 +260,6 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
-      {/* STACK + ROADMAP */}
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="wrap two-col">
           <div className="panel" data-reveal>
@@ -309,7 +299,6 @@ function Inner({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {/* NEXT */}
       <section className="wrap">
         <Link to={`/systems/${next.slug}`} className="next-up" style={{ ['--c' as string]: next.accent }}>
           <span className="eyebrow">Next system</span>

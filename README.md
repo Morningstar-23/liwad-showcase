@@ -1,13 +1,12 @@
 # LIWAD Systems Showcase
 
-An interactive, web-based presentation and portfolio databank for the in-house systems built for **Limay Water District**.
-Instead of building slide decks, you edit one small data file per system, drop in screenshots, and present — either as a
-scroll-driven website or as a fullscreen slide deck that is generated automatically from the same data.
+An interactive, web-based presentation, CMS, and portfolio databank for the in-house systems built for **Limay Water District**.
+Instead of building slide decks, you manage each system from the built-in `/admin` editor (backed by Supabase) or local data files, upload screenshots, and present — either as a scroll-driven website or as a fullscreen slide deck generated automatically from the same data.
 
 - **Look:** dark, minimal, technical. 3D wireframe backdrop that re-tints to each system's accent colour.
 - **Motion:** GSAP (ScrollTrigger, timelines), Lenis smooth scrolling, pinned horizontal screenshot gallery, masked text reveals, tilt-on-hover cards, animated counters.
 - **Presentation mode:** keyboard-driven deck with transitions, slide overview, fullscreen, and live-site embeds.
-- **Scalable:** add / edit / re-status systems by editing files — no code changes, no database.
+- **Live CMS (`/admin`):** edit systems, statuses, metrics, roadmaps, branding, and upload screenshots right in the browser via Supabase — with automatic offline fallback to local data files.
 
 ---
 
@@ -18,14 +17,25 @@ npm install
 npm run dev          # http://localhost:5173  (also reachable on your LAN, e.g. http://<your-ip>:5173)
 ```
 
-Other commands:
+### Environment variables (for `/admin` & live Supabase sync)
+
+Create `.env.local` in the project root (do not commit this file):
+
+```env
+VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<your-supabase-publishable-key>
+```
+
+> If `.env.local` is omitted or the machine is offline during a meeting, the showcase automatically falls back to the local files in `src/data/`.
+
+### Commands
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload (exposed on the LAN) |
-| `npm run build` | Type-check + production build into `dist/` |
+| `npm run build` | Type-check (`tsc --noEmit`) + production build into `dist/` |
 | `npm run preview` | Serve the production build locally (exposed on the LAN) |
-| `npm run new-project my-slug` | Scaffold a new system: data file + screenshot folder |
+| `npm run new-project my-slug` | Scaffold a local system data file + screenshot folder |
 
 Requires Node 20+.
 
@@ -40,6 +50,7 @@ Requires Node 20+.
 | `/systems/:slug` | Full scroll-driven page for one system |
 | `/present` | Fullscreen deck covering **all** systems |
 | `/present/:slug` | Fullscreen deck for **one** system (e.g. `/present/ris`) |
+| `/admin` | Protected CMS editor (Supabase Auth) for systems, statuses, screenshots & branding |
 
 ### Presentation keys
 
@@ -52,16 +63,36 @@ Tip: if you click inside an embedded live site, the iframe takes keyboard focus.
 
 ## 3. Adding or editing a system
 
-Every file in `src/data/projects/*.ts` is registered automatically.
+### Option A: Using the browser editor (`/admin`) — recommended
+
+1. Open `/admin` (or click **Edit** in the landing page footer) and sign in with your Supabase admin account.
+2. **First-time setup:** click **Seed local data** in the top bar to import the systems from `src/data/projects/*.ts` and `src/data/site.ts` into Supabase.
+3. From there you can:
+   - **Add / edit / delete systems** and change their sort `order` or `accent` color.
+   - **Switch system statuses** (`live`, `development`, `planned`, `maintenance`, `archived`) and toggle **Live Links** (e.g., marking undeployed or staging systems).
+   - **Upload screenshots** directly from the browser into the `project-screens` Supabase Storage bucket.
+   - **Edit metrics, features, roadmap stages, tech stack, and connected systems.**
+   - **Edit Site Branding** (headline, subtitle, presenter name/role) under the **Site Branding** tab.
+4. Click **Save System** (or **Save Branding**) — `ShowcaseContext` refreshes immediately and all pages and slide decks update automatically.
+
+### Supabase backend setup summary
+
+- **Tables (Postgres with RLS enabled):**
+  - `projects` (`slug`, `sort_order`, `status`, `data jsonb`, `updated_at`)
+  - `site_settings` (`id`, `data jsonb`, `updated_at`)
+  - Policies: public `SELECT` for presentation viewing; `authenticated`-only `INSERT / UPDATE / DELETE`.
+- **Storage bucket:** `project-screens` (public read, `authenticated` upload/update/delete).
+- **Auth:** admin user created in Supabase Dashboard; public sign-ups disabled.
+
+### Option B: Local fallback / seed files (`src/data/projects/*.ts`)
+
+Every file in `src/data/projects/*.ts` is auto-registered via `src/data/index.ts` and serves as both the initial seed and the offline fallback.
 
 ```bash
 npm run new-project payroll-v2
 ```
 
 This creates `src/data/projects/payroll-v2.ts` and `public/projects/payroll-v2/`.
-Edit the file, drop screenshots into the folder, done. The card, page and slides all appear.
-
-### The data file
 
 ```ts
 const project: Project = {
@@ -86,18 +117,15 @@ const project: Project = {
 };
 ```
 
-**Changing status** of an older or current project = change `status` (and tick roadmap items). Planned/future systems are just entries with `status: 'planned'` and no screenshots yet — a clean placeholder is shown for missing images.
-
 ### Screenshots
 
-- Put images in `public/projects/<slug>/` and reference them as `/projects/<slug>/file.webp`.
+- Upload new screenshots directly in `/admin`, or place local images in `public/projects/<slug>/` and reference them as `/projects/<slug>/file.webp`.
 - Crop out the browser tab bar and address bar first (the site draws its own browser frame with the URL).
 - Best size: ~1920×880 (the frame is ~2.2:1). `.webp` or `.png` both work.
-- The six screenshots you sent are already cropped and included.
 
 ### Branding
 
-`src/data/site.ts` holds the headline, subtitle and presenter name. The logo mark is an inline SVG in `src/components/Icons.tsx` (`Logo`) — replace it with your own `<img>` if you want the official seal.
+Default branding lives in `src/data/site.ts` and can be edited live under **Site Branding** in `/admin`. The logo mark is an inline SVG in `src/components/Icons.tsx` (`Logo`) — replace it with your own `<img>` if you want the official seal.
 
 ---
 
@@ -107,27 +135,24 @@ Each system can be shown live inside the presentation (a **Live demo** slide and
 Three real-world rules apply, because the browser — not this app — enforces them:
 
 1. **HTTPS page cannot embed an HTTP site (mixed content).**
-   `172.16.0.183/...` is plain HTTP on your LAN. If you present from the Vercel (https) copy, those embeds are blocked — the app detects this and shows an "Open in new tab" fallback.
-   **For the board meeting, run it locally on the office network** (`npm run preview` or `npm run dev`, which is HTTP) and the LAN systems embed fine.
-2. **Some sites refuse to be embedded** (response headers `X-Frame-Options` / `Content-Security-Policy: frame-ancestors`). If a live view stays blank, that site blocks iframes. Two fixes, both in *your* dashboards' hosting config: allow framing from the showcase origin, or use the **Open in new tab** button.
+   `172.16.0.183/...` is plain HTTP on your LAN. If you present from the Vercel (HTTPS) copy, those embeds are blocked — the app detects this and shows an "Open in new tab" fallback.
+   **For the board meeting, run it locally on the office network** (`npm run preview` or `npm run dev`, which is HTTP) and the LAN systems embed fine (while still syncing live edits from Supabase).
+2. **Some sites refuse to be embedded** (response headers `X-Frame-Options: SAMEORIGIN/DENY` or `Content-Security-Policy: frame-ancestors`). If a live view stays blank, that server blocks iframes. Fixes: allow framing from your showcase origin on the dashboard's web server, or use the **Open in new tab** button.
 3. **Internal systems must be reachable from the presenting computer.** The iframe loads in the viewer's browser, so the laptop/projector PC must be on the LAN or VPN.
 
 The live view loads only when you click **Load live view**, so slides stay fast and the production servers aren't hit until you want them to be.
 
 ---
 
-## 5. Deploying free on Vercel (optional)
+## 5. Deploying free on Vercel / Cloudflare Pages (optional)
 
-You do **not** need a database or a backend: all content lives in the repo as files.
-
-1. Push this folder to a **GitHub repo** (can be private).
-2. On vercel.com → *Add New Project* → import the repo. Framework preset: **Vite**. Build `npm run build`, output `dist`. (`vercel.json` already contains the SPA rewrite.)
-3. Every `git push` redeploys.
+1. Push this folder to a **GitHub repo** (keep `.env.local` out of Git).
+2. On **Vercel** (or **Cloudflare Pages**) → import the repo. Framework preset: **Vite**, build `npm run build`, output `dist`. (`vercel.json` and `public/_redirects` handle SPA routing.)
+3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting provider's **Environment Variables** so your deployed site and local `npm run preview` share the same live Supabase database.
 
 Notes:
-- Your dashboards' private repos are **not** touched or needed. The showcase only uses screenshots + URLs. (If you ever want live stats pulled from them, that would be a separate API, not repo access.)
-- The screenshots contain real inventory / billing numbers. A Vercel URL is public by default. For internal use either present from `localhost`, or put the site behind access control (e.g. Cloudflare Pages + Cloudflare Access on its free tier). A `public/_redirects` file is included so it also works on Cloudflare Pages / Netlify.
-- Vercel's Hobby plan is for non-commercial use; for an internal district presentation that is fine, but Cloudflare Pages is an equally free alternative.
+- Your dashboards' private repos are **not** touched or needed. The showcase only uses screenshots + URLs.
+- Screenshots may contain real inventory / billing numbers. A public Vercel URL is accessible to anyone with the link. For internal use, either present from `localhost`, or put the site behind access control (e.g. Cloudflare Pages + Cloudflare Access on its free tier).
 
 ---
 
@@ -135,65 +160,107 @@ Notes:
 
 | Choice | Why |
 |---|---|
-| **Vite + React + TypeScript** | Same toolchain you already use. Static output, deploys anywhere for free. |
-| **Not Next.js** | Nothing here needs server rendering, API routes or a database — it is a static, client-side presentation. Vite is simpler, faster to start and offline-friendly. |
-| **No database** | Systems are typed data files: versioned in Git, type-checked, zero hosting cost. Scale to hundreds of entries without changes. If you later want a browser-based editor, add a free-tier backend (Supabase / Firebase) behind the same `Project` type. |
-| **GSAP + ScrollTrigger** (free) | Pinned scroll gallery, scrubbing, timelines, text reveals, counters, slide transitions. |
+| **Vite + React + TypeScript** | Fast static/SPA toolchain. Deploys anywhere for free and runs easily on the office LAN. |
+| **Not Next.js** | Nothing here needs server rendering or custom API routes — Vite is simpler, faster to start, and works offline. |
+| **Supabase (`@supabase/supabase-js`)** | Postgres (`jsonb`), Auth, and Storage power the `/admin` browser CMS with zero backend code to host, while falling back cleanly to local `.ts` files when offline. |
+| **GSAP + ScrollTrigger** | Pinned scroll gallery, scrubbing, timelines, text reveals, counters, slide transitions. |
 | **Lenis** | Smooth inertial scrolling, synced to GSAP's ticker. |
 | **three.js + @react-three/fiber** | The 3D wireframe core, particle field and grid floor behind everything. |
 | **Plain CSS with variables** | Full control over the look, no framework lock-in. Theme tokens are at the top of `src/styles/global.css`. |
 | **@fontsource fonts** | Space Grotesk, Inter, JetBrains Mono are bundled — works offline on the office LAN. |
 
-Everything above is free and open source.
-
 ---
 
 ## 7. Project layout
 
-```
+```text
 liwad-showcase/
+├─ index.html
+├─ package-lock.json
+├─ package.json
 ├─ public/
-│  ├─ projects/<slug>/*.webp     screenshots
 │  ├─ favicon.svg
+│  ├─ projects/
+│  │  ├─ construction/overview.webp
+│  │  ├─ electric/
+│  │  │  ├─ dashboard.webp
+│  │  │  └─ psds.webp
+│  │  ├─ hub/gateway.webp
+│  │  ├─ psms/inventory.webp
+│  │  └─ ris/inventory.webp
 │  └─ _redirects                 SPA fallback (Cloudflare/Netlify)
-├─ scripts/new-project.mjs       scaffold command
+├─ scripts/
+│  └─ new-project.mjs            local scaffold command
 ├─ src/
+│  ├─ App.tsx                    routes, loading gate & scene transitions
+│  ├─ main.tsx                   router + ShowcaseProvider root
+│  ├─ types.ts                   Project & SiteConfig schemas
+│  ├─ components/
+│  │  ├─ Chars.tsx
+│  │  ├─ Counter.tsx
+│  │  ├─ Icons.tsx
+│  │  ├─ LiveEmbed.tsx
+│  │  ├─ Nav.tsx
+│  │  ├─ ProjectCard.tsx
+│  │  ├─ Scene3D.tsx
+│  │  ├─ Shot.tsx
+│  │  └─ StatusBadge.tsx
+│  ├─ context/
+│  │  └─ ShowcaseContext.tsx     fetches Supabase data with local fallback
 │  ├─ data/
-│  │  ├─ site.ts                 headline, presenter, org
-│  │  ├─ index.ts                auto-registers projects, status labels
-│  │  └─ projects/*.ts           ← one file per system
-│  ├─ pages/                     Home, Systems, ProjectPage, Present
-│  ├─ components/                Scene3D, Nav, ProjectCard, LiveEmbed, BrowserFrame, Counter…
-│  ├─ lib/                       deck builder, GSAP setup, smooth scroll, scene state
-│  ├─ styles/global.css          design system
-│  └─ types.ts                   the Project schema
+│  │  ├─ index.ts                auto-registers local projects, status labels
+│  │  ├─ site.ts                 default headline, presenter, org
+│  │  └─ projects/
+│  │     ├─ construction.ts
+│  │     ├─ electric.ts
+│  │     ├─ hub.ts
+│  │     ├─ psms.ts
+│  │     └─ ris.ts
+│  ├─ lib/
+│  │  ├─ deck.ts                 auto-generates presentation slides
+│  │  ├─ format.ts
+│  │  ├─ gsap.ts
+│  │  ├─ index.ts
+│  │  ├─ reveal.ts
+│  │  ├─ scene.ts
+│  │  ├─ smooth.ts
+│  │  └─ supabase.ts             Supabase client initialization
+│  ├─ pages/
+│  │  ├─ Admin.tsx               browser CMS editor (/admin)
+│  │  ├─ Home.tsx
+│  │  ├─ Present.tsx
+│  │  ├─ ProjectPage.tsx
+│  │  └─ Systems.tsx
+│  └─ styles/
+│     └─ global.css              design system + admin styles
+├─ tsconfig.json
 ├─ vercel.json
 └─ vite.config.ts
 ```
 
 ### How the deck is built
-`src/lib/deck.ts` turns each project into slides: title → overview → capabilities (6 per slide) → one slide per screenshot → metrics → live demo → stack & roadmap. Add a screenshot or feature and the deck grows automatically. Add a new slide type by extending the `Slide` union there and adding a case in `SlideView` (`src/pages/Present.tsx`).
+`src/lib/deck.ts` turns each project into slides: title → overview → capabilities (6 per slide) → one slide per screenshot → metrics → live demo → stack & roadmap. Add a screenshot or feature in `/admin` and the deck grows automatically. Add a new slide type by extending the `Slide` union there and adding a case in `SlideView` (`src/pages/Present.tsx`).
 
 ---
 
-## 8. Project summary (the five systems)
+## 8. Project summary (the five seeded systems)
 
-| # | System | Status | What it is |
+| # | System | Initial Status | What it is |
 |---|---|---|---|
 | 1 | **PSMS** — Property Supplies Management System | Live | Office supplies inventory with stock IN/OUT, ledger, reports, alerts |
 | 2 | **RIS** — Request & Issuance System | Live | Requisitions, maintenance orders, materials & fittings ledger, QR items, physical count |
 | 3 | **Electric Monitoring & PSDS** | Live | Pump-station electricity bills + station datasheets in two workspaces |
-| 4 | **LIWAD Master Hub** | Live | View-only executive roll-up of PSMS and RIS |
+| 4 | **LIWAD Master Hub** | In development | View-only executive roll-up of PSMS and RIS *(status & links configurable in `/admin`)* |
 | 5 | **Construction Orders & Payroll** | In development | Job-order time in/out, approvals, calendar, payroll |
 
 ### ⚠️ Review the draft content
-The text, metrics and roadmaps in `src/data/projects/*.ts` were **drafted from your screenshots**. Numbers such as "160 items", "449 materials", "₱147,180.64" are what was visible on the day of capture — update them (or replace with the figures you want to present). The *problem* and *solution* statements, tech stacks of PSMS / Electric / Hub, owners, statuses and the "Add your next milestone here" roadmap entries are reasonable placeholders — please correct them to match reality.
+The initial text, metrics and roadmaps seeded from `src/data/projects/*.ts` were **drafted from your screenshots**. Update any numbers, statuses, owners, live links, and roadmap milestones directly in `/admin`.
 
 ---
 
 ## 9. Ideas for later
 
 - A `/compare` view or a status timeline across all systems.
-- Per-project password gate or Cloudflare Access.
+- Per-project password gate or Cloudflare Access for public deployments.
+- Drag-and-drop reordering for systems and screenshots inside `/admin`.
 - Export a deck to PDF (browser print of `/present/:slug` works; a print stylesheet would polish it).
-- A small admin UI backed by Supabase to edit systems in the browser.

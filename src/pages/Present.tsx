@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getProject, projects } from '../data';
-import { site } from '../data/site';
+import type { SiteConfig } from '../types';
+import { useShowcase } from '../context/ShowcaseContext';
 import { buildDeck, slideAccent, slideProject, slideTitle, type Slide } from '../lib/deck';
 import { gsap } from '../lib/gsap';
 import { getLenis } from '../lib/smooth';
@@ -16,11 +16,12 @@ import { ArrowLeft, ArrowRight, Close, Expand, Grid } from '../components/Icons'
 
 export default function Present() {
   const { slug } = useParams();
+  const { projects, getProject, site } = useShowcase();
   const single = slug ? getProject(slug) : undefined;
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
 
-  const deck = useMemo(() => buildDeck(single ? [single] : projects, !!single), [single]);
+  const deck = useMemo(() => buildDeck(single ? [single] : projects, !!single), [single, projects]);
   const [i, setI] = useState(() => Math.min(deck.length - 1, Math.max(0, Number(sp.get('s') ?? 0) || 0)));
   const [overview, setOverview] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
@@ -28,7 +29,6 @@ export default function Present() {
   const dirRef = useRef(1);
   const slide = deck[i];
 
-  // lock page scroll while presenting
   useEffect(() => {
     document.body.classList.add('presenting');
     getLenis()?.stop();
@@ -39,7 +39,6 @@ export default function Present() {
     };
   }, []);
 
-  // scene follows the slide's accent
   useEffect(() => {
     const p = slideProject(slide);
     sceneState.accent = p?.accent ?? (slide.kind === 'cover' || slide.kind === 'end' ? slide.accent : '#38bdf8');
@@ -50,7 +49,6 @@ export default function Present() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i, deck]);
 
-  // enter animation
   useLayoutEffect(() => {
     const el = stage.current?.querySelector<HTMLElement>('.slide');
     if (!el) return;
@@ -89,7 +87,7 @@ export default function Present() {
         ease: 'power2.in',
         onComplete: () => {
           setI(to);
-          busy.current = false; // enter animation never blocks the next keypress
+          busy.current = false;
         },
       });
     },
@@ -143,7 +141,6 @@ export default function Present() {
     return () => window.removeEventListener('keydown', onKey);
   }, [go, i, deck.length, overview, exit]);
 
-  // touch swipe
   useEffect(() => {
     let x0 = 0;
     const s = (e: TouchEvent) => (x0 = e.touches[0].clientX);
@@ -185,7 +182,7 @@ export default function Present() {
       <div className="deck-stage" ref={stage}>
         <button className="deck-edge" style={{ left: 0 }} onClick={() => go(i - 1)} aria-label="Previous" />
         <button className="deck-edge" style={{ right: 0 }} onClick={() => go(i + 1)} aria-label="Next" />
-        <SlideView key={i} slide={slide} />
+        <SlideView key={i} slide={slide} site={site} />
         {overview && (
           <div className="overview">
             <div className="overview-grid">
@@ -230,7 +227,7 @@ export default function Present() {
   );
 }
 
-function SlideView({ slide }: { slide: Slide }) {
+function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
   switch (slide.kind) {
     case 'cover':
       return (

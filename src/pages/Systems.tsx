@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { projects, statusMeta, statusOrder } from '../data';
+import { statusMeta, statusOrder } from '../data';
+import { useShowcase } from '../context/ShowcaseContext';
 import type { Status } from '../types';
 import { gsap, ScrollTrigger, useGSAP } from '../lib/gsap';
 import { charsIn } from '../lib/reveal';
@@ -8,6 +9,7 @@ import Chars from '../components/Chars';
 import ProjectCard from '../components/ProjectCard';
 
 export default function Systems() {
+  const { projects } = useShowcase();
   const root = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<Status | 'all'>('all');
   const [q, setQ] = useState('');
@@ -25,7 +27,7 @@ export default function Systems() {
           (q.trim() === '' ||
             `${p.name} ${p.shortName} ${p.tagline} ${p.category} ${p.tech.join(' ')}`.toLowerCase().includes(q.toLowerCase())),
       ),
-    [filter, q],
+    [projects, filter, q],
   );
 
   useGSAP(() => {
@@ -77,19 +79,6 @@ export default function Systems() {
           {shown.map((p) => (
             <ProjectCard key={p.slug} project={p} index={projects.indexOf(p)} />
           ))}
-          {import.meta.env.DEV && filter === 'all' && !q && (
-            <div className="pcard ghost">
-              <div>
-                <span className="eyebrow">Dev only</span>
-                <h3 style={{ fontFamily: 'var(--display)', margin: '14px 0 8px' }}>Add the next system</h3>
-                <p style={{ margin: 0 }}>
-                  Run <code>npm run new-project my-slug</code>
-                  <br />
-                  and it appears here automatically.
-                </p>
-              </div>
-            </div>
-          )}
         </div>
         {shown.length === 0 && <p className="lead">No systems match that filter.</p>}
       </section>

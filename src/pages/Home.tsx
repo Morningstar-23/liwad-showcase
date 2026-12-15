@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { projects } from '../data';
-import { site } from '../data/site';
+import { useShowcase } from '../context/ShowcaseContext';
 import { gsap, useGSAP } from '../lib/gsap';
 import { charsIn, revealAll } from '../lib/reveal';
 import { sceneState } from '../lib/scene';
@@ -11,6 +10,7 @@ import ProjectCard from '../components/ProjectCard';
 import { ArrowRight, Play } from '../components/Icons';
 
 export default function Home() {
+  const { projects, site } = useShowcase();
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -33,7 +33,6 @@ export default function Home() {
       tl.from('.hero-actions > *', { opacity: 0, y: 20, stagger: 0.1, duration: 0.8, ease: 'power3.out' }, 0.9);
       tl.from('.hero-stats > div', { opacity: 0, y: 24, stagger: 0.08, duration: 0.8, ease: 'power3.out' }, 1.0);
 
-      // parallax: hero fades + lifts as you scroll away
       gsap.to('.hero-inner', {
         yPercent: -14,
         opacity: 0.1,
@@ -112,7 +111,7 @@ export default function Home() {
           <div className="section-head" data-reveal>
             <div>
               <span className="eyebrow">The platform</span>
-              <h2 className="h2">Five systems. One ecosystem.</h2>
+              <h2 className="h2">{projects.length} systems. One ecosystem.</h2>
             </div>
             <Link to="/systems" className="btn sm">
               View all <ArrowRight />
@@ -142,10 +141,13 @@ export default function Home() {
             © {new Date().getFullYear()} {site.org}
           </span>
           <span>
-            Built by {site.presenter} · {site.presenterRole}
+            Built by {site.presenter} · {site.presenterRole} ·{' '}
+            <Link to="/admin" style={{ color: 'var(--faint)' }}>
+              Edit
+            </Link>
           </span>
         </div>
       </footer>
     </div>
   );
-}
+} 

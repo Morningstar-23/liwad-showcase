@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Logo } from './Icons';
-import { site } from '../data/site';
+import { useShowcase } from '../context/ShowcaseContext';
 
 export default function Nav() {
+  const { site } = useShowcase();
   const bar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

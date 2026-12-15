@@ -1,13 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { ShowcaseProvider } from './context/ShowcaseContext';
 import App from './App';
 import './styles/global.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ShowcaseProvider>
+        <App />
+      </ShowcaseProvider>
     </BrowserRouter>
   </StrictMode>,
 );

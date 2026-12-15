@@ -15,7 +15,7 @@ export interface Metric {
 }
 
 export interface Screen {
-  /** path under /public, e.g. /projects/ris/inventory.webp */
+  /** path under /public or full Supabase Storage URL */
   src: string;
   title: string;
   caption?: string;
@@ -57,4 +57,14 @@ export interface Project {
   roadmap?: RoadmapItem[];
   /** slugs of related systems */
   connects?: string[];
+}
+
+export interface SiteConfig {
+  org: string;
+  orgShort: string;
+  title: string;
+  headline: string[];
+  subtitle: string;
+  presenter: string;
+  presenterRole: string;
 }

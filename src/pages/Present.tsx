@@ -13,6 +13,7 @@ import StatusBadge from '../components/StatusBadge';
 import { BrowserFrame } from '../components/Shot';
 import LiveEmbed from '../components/LiveEmbed';
 import AudienceGrid from '../components/Audience';
+import { TechTiles } from '../components/StackPanel';
 import { IdeasStrip, RoadmapLanes, RoadmapSummary } from '../components/Roadmap';
 import { ArrowLeft, ArrowRight, Close, Expand, Grid } from '../components/Icons';
 
@@ -416,13 +417,7 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
             {p.tech.length > 0 && (
               <div className="panel" data-s>
                 <span className="tag">Tech stack</span>
-                <div className="tech-row">
-                  {p.tech.map((t) => (
-                    <span className="chip" key={t}>
-                      {t}
-                    </span>
-                  ))}
-                </div>
+                <TechTiles tech={p.tech} slide />
               </div>
             )}
             {shipped.length > 0 && (
@@ -453,9 +448,11 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
           <h2>
             <Chars text="Where it’s going" />
           </h2>
-          <div data-s className="rm-stage">
-            <RoadmapLanes lanes={slide.lanes} />
-          </div>
+          {slide.lanes.length > 0 && (
+            <div data-s className="rm-stage">
+              <RoadmapLanes lanes={slide.lanes} />
+            </div>
+          )}
           {(slide.ideas?.length ?? 0) > 0 && (
             <div data-s>
               <IdeasStrip ideas={slide.ideas!} />

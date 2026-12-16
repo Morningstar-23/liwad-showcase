@@ -28,17 +28,78 @@ function useInView<T extends HTMLElement>() {
   return [ref, seen] as const;
 }
 
-/** Shipped / Now / Next / Later columns joined by one timeline rail. Any number of items per lane. */
-export function RoadmapLanes({ lanes, shippedLimit }: { lanes: Lane[]; shippedLimit?: number }) {
-  const [ref, seen] = useInView<HTMLDivElement>();
+/**
+ * One lane's list. On the page (`scroll`) a long list scrolls inside its column: the bottom fades out,
+ * and items drift out of focus (blur + dim) the further they are from a "lens" that moves as you scroll.
+ */
+function LaneList({ items, scroll }: { items: RoadmapItem[]; scroll: boolean }) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const ul = ref.current;
+    if (!ul || !scroll) return;
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      const h = ul.clientHeight;
+      const max = ul.scrollHeight - h;
+      const over = max > 4;
+      setOverflow((prev) => (prev === over ? prev : over));
+      const rows = Array.from(ul.children) as HTMLElement[];
+      if (!over) {
+        ul.dataset.at = 'none';
+        rows.forEach((el) => el.style.setProperty('--f', '0'));
+        return;
+      }
+      const t = ul.scrollTop;
+      ul.dataset.at = t < 4 ? 'top' : t > max - 4 ? 'end' : 'mid';
+      const anchor = (t / max) * h; // lens sits at the top of the list, and travels to the bottom as you scroll down
+      rows.forEach((el) => {
+        const centre = el.offsetTop - t + el.offsetHeight / 2;
+        const f = Math.min(1, Math.max(0, (Math.abs(centre - anchor) - 0.38 * h) / (0.5 * h)));
+        el.style.setProperty('--f', f.toFixed(3));
+      });
+    };
+    const queue = () => {
+      if (!raf) raf = requestAnimationFrame(apply);
+    };
+    apply();
+    ul.addEventListener('scroll', queue, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue);
+    ro?.observe(ul);
+    Array.from(ul.children).forEach((c) => ro?.observe(c));
+    return () => {
+      ul.removeEventListener('scroll', queue);
+      ro?.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [items, scroll]);
+
   return (
-    <div ref={ref} className={`rm ${seen ? 'in' : ''}`} style={{ ['--cols' as string]: lanes.length } as CSSProperties}>
-      <div className="rm-lanes">
-        {lanes.map((l, li) => {
-          const cap = l.key === 'done' && shippedLimit ? shippedLimit : Infinity;
-          const shown = l.items.slice(0, cap);
-          const hidden = l.items.length - shown.length;
-          return (
+    <ul ref={ref} className={`rm-list ${scroll ? 'cap' : ''}`} data-at="none" {...(scroll && overflow ? { 'data-lenis-prevent': '' } : {})}>
+      {items.map((r, k) => (
+        <li className="rm-item" key={`${r.label}-${k}`} style={{ ['--i' as string]: Math.min(k, 8) } as CSSProperties}>
+          <div className="rm-row">
+            <span className="rm-label">{r.label}</span>
+            {r.eta && <em className="rm-eta">{r.eta}</em>}
+          </div>
+          {r.note && <p className="rm-note">{r.note}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Shipped / Now / Next / Later columns joined by one timeline rail. Lanes with nothing in them are left out. */
+export function RoadmapLanes({ lanes, scroll = false }: { lanes: Lane[]; scroll?: boolean }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const shown = lanes.filter((l) => l.items.length > 0);
+  return (
+    <div ref={ref} className={`rm ${seen ? 'in' : ''}`} style={{ ['--cols' as string]: Math.max(1, shown.length) } as CSSProperties}>
+      {shown.length > 0 && (
+        <div className="rm-lanes">
+          {shown.map((l, li) => (
             <div className={`rm-lane ${l.key}`} key={l.key} style={{ ['--lane' as string]: li } as CSSProperties}>
               <div className="rm-rail" aria-hidden="true">
                 <span className="rm-node" />
@@ -49,23 +110,11 @@ export function RoadmapLanes({ lanes, shippedLimit }: { lanes: Lane[]; shippedLi
                 <span className="rm-count">{l.total}</span>
               </div>
               <small className="rm-blurb">{l.blurb}</small>
-              <ul className="rm-list">
-                {shown.map((r, k) => (
-                  <li className="rm-item" key={`${r.label}-${k}`} style={{ ['--i' as string]: k } as CSSProperties}>
-                    <div className="rm-row">
-                      <span className="rm-label">{r.label}</span>
-                      {r.eta && <em className="rm-eta">{r.eta}</em>}
-                    </div>
-                    {r.note && <p className="rm-note">{r.note}</p>}
-                  </li>
-                ))}
-              </ul>
-              {l.total === 0 && <p className="rm-empty">Nothing here yet.</p>}
-              {hidden > 0 && <p className="rm-more">+{hidden} more shipped</p>}
+              <LaneList items={l.items} scroll={scroll} />
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

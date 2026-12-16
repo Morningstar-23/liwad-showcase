@@ -264,3 +264,83 @@ The initial text, metrics and roadmaps seeded from `src/data/projects/*.ts` were
 - Per-project password gate or Cloudflare Access for public deployments.
 - Drag-and-drop reordering for systems and screenshots inside `/admin`.
 - Export a deck to PDF (browser print of `/present/:slug` works; a print stylesheet would polish it).
+
+
+## 10. Updated File Tree
+```
+liwad-showcase
+├─ index.html
+├─ package-lock.json
+├─ package.json
+├─ public
+│  ├─ favicon.svg
+│  ├─ projects
+│  │  ├─ construction
+│  │  │  └─ overview.webp
+│  │  ├─ electric
+│  │  │  ├─ dashboard.webp
+│  │  │  └─ psds.webp
+│  │  ├─ hub
+│  │  │  └─ gateway.webp
+│  │  ├─ psms
+│  │  │  ├─ inventory.webp
+│  │  │  └─ ledger.png
+│  │  └─ ris
+│  │     └─ inventory.webp
+│  └─ _redirects
+├─ scripts
+│  └─ new-project.mjs
+├─ src
+│  ├─ App.tsx
+│  ├─ components
+│  │  ├─ Audience.tsx
+│  │  ├─ Chars.tsx
+│  │  ├─ Counter.tsx
+│  │  ├─ Icons.tsx
+│  │  ├─ LiveEmbed.tsx
+│  │  ├─ Nav.tsx
+│  │  ├─ PillTrack.tsx
+│  │  ├─ ProjectCard.tsx
+│  │  ├─ Roadmap.tsx
+│  │  ├─ Scene3D.tsx
+│  │  ├─ Shot.tsx
+│  │  ├─ StackPanel.tsx
+│  │  └─ StatusBadge.tsx
+│  ├─ context
+│  │  └─ ShowcaseContext.tsx
+│  ├─ data
+│  │  ├─ index.ts
+│  │  ├─ projects
+│  │  │  ├─ construction.ts
+│  │  │  ├─ electric.ts
+│  │  │  ├─ hub.ts
+│  │  │  ├─ psms.ts
+│  │  │  └─ ris.ts
+│  │  └─ site.ts
+│  ├─ lib
+│  │  ├─ deck.ts
+│  │  ├─ format.ts
+│  │  ├─ gsap.ts
+│  │  ├─ index.ts
+│  │  ├─ motion.ts
+│  │  ├─ reveal.ts
+│  │  ├─ roadmap.ts
+│  │  ├─ scene.ts
+│  │  ├─ sections.ts
+│  │  ├─ smooth.ts
+│  │  └─ supabase.ts
+│  ├─ main.tsx
+│  ├─ pages
+│  │  ├─ Admin.tsx
+│  │  ├─ Home.tsx
+│  │  ├─ Present.tsx
+│  │  ├─ ProjectPage.tsx
+│  │  └─ Systems.tsx
+│  ├─ styles
+│  │  └─ global.css
+│  └─ types.ts
+├─ tsconfig.json
+├─ vercel.json
+└─ vite.config.ts
+
+```

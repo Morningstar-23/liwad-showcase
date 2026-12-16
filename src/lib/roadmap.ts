@@ -20,10 +20,12 @@ const LANE_DEFS = [
 
 /** Splits a roadmap into its lanes, keeping the order you set in /admin. */
 export const roadmapLanes = (roadmap: RoadmapItem[] = [], withShipped = true): Lane[] =>
-  LANE_DEFS.filter((d) => withShipped || d.key !== 'done').map((d) => {
-    const items = roadmap.filter((r) => r.state === d.state);
-    return { key: d.key, label: d.label, blurb: d.blurb, items, total: items.length };
-  });
+  LANE_DEFS.filter((d) => withShipped || d.key !== 'done')
+    .map((d) => {
+      const items = roadmap.filter((r) => r.state === d.state);
+      return { key: d.key, label: d.label, blurb: d.blurb, items, total: items.length };
+    })
+    .filter((l) => l.total > 0); // a lane with nothing in it simply isn't shown
 
 export const roadmapIdeas = (roadmap: RoadmapItem[] = []) => roadmap.filter((r) => r.state === 'idea');
 
@@ -46,4 +48,4 @@ export const roadmapParts = (lanes: Lane[], per: number) =>
 
 /** The slice of every lane shown on slide `part` (1-based). */
 export const sliceLanes = (lanes: Lane[], part: number, per: number): Lane[] =>
-  lanes.map((l) => ({ ...l, items: l.items.slice((part - 1) * per, part * per) }));
+  lanes.map((l) => ({ ...l, items: l.items.slice((part - 1) * per, part * per) })).filter((l) => l.items.length > 0);

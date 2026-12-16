@@ -14,7 +14,8 @@ import AudienceGrid from '../components/Audience';
 import { IdeasStrip, RoadmapLanes, RoadmapSummary } from '../components/Roadmap';
 import { roadmapIdeas, roadmapLanes } from '../lib/roadmap';
 import { isShown } from '../lib/sections';
-import type { SectionKey } from '../types';
+import type { Project, SectionKey } from '../types';
+import { ConnectedNet, TechTiles } from '../components/StackPanel';
 import { ArrowRight, External, Play } from '../components/Icons';
 
 export default function ProjectPage() {
@@ -111,6 +112,19 @@ function Inner({ slug }: { slug: string }) {
           ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: '.aud-grid', start: 'top 85%', once: true },
+        });
+      }
+
+      if (el.querySelector('.tech-tile')) {
+        gsap.from('.tech-tile', {
+          opacity: 0,
+          y: 22,
+          scale: 0.94,
+          duration: 0.7,
+          stagger: 0.05,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: { trigger: '.stack-panel', start: 'top 85%', once: true },
         });
       }
 
@@ -290,29 +304,17 @@ function Inner({ slug }: { slug: string }) {
       {show('stack') && (p.tech.length > 0 || related.length > 0) && (
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
-          <div className="panel stack-panel" data-reveal>
+          <div className={`panel stack-panel ${p.tech.length > 0 && related.length > 0 ? '' : 'solo'}`} data-reveal>
             {p.tech.length > 0 && (
               <div>
-                <span className="tag">Tech stack</span>
-                <div className="tech-row">
-                  {p.tech.map((t) => (
-                    <span className="chip" key={t}>
-                      {t}
-                    </span>
-                  ))}
-                </div>
+                <span className="tag">Built with</span>
+                <TechTiles tech={p.tech} />
               </div>
             )}
             {related.length > 0 && (
               <div>
                 <span className="tag">Connected systems</span>
-                <div className="related">
-                  {related.map((r) => (
-                    <Link key={r!.slug} to={`/systems/${r!.slug}`} className="chip btnlike" style={{ color: 'var(--text)' }}>
-                      {r!.shortName} →
-                    </Link>
-                  ))}
-                </div>
+                <ConnectedNet from={p} related={related as Project[]} />
               </div>
             )}
           </div>
@@ -332,7 +334,7 @@ function Inner({ slug }: { slug: string }) {
               </div>
               <RoadmapSummary roadmap={roadmap} />
             </div>
-            <RoadmapLanes lanes={roadmapLanes(roadmap)} shippedLimit={5} />
+            <RoadmapLanes lanes={roadmapLanes(roadmap)} scroll />
             <IdeasStrip ideas={roadmapIdeas(roadmap)} />
           </div>
         </section>

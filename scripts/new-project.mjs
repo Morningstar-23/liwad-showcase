@@ -28,7 +28,7 @@ const project: Project = {
   tagline: 'One-line pitch.',
   description: 'Two sentences about what it is.',
   category: 'Category',
-  status: 'planned', // live | development | planned | maintenance | archived
+  status: 'planned', // live | testing | development | planned | maintenance | archived
   accent: '#38bdf8',
   order: ${order},
   owner: 'Section / Department',

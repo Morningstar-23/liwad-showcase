@@ -20,7 +20,7 @@ export default function Home() {
   }, []);
 
   const live = projects.filter((p) => p.status === 'live').length;
-  const dev = projects.filter((p) => p.status === 'development' || p.status === 'planned').length;
+  const dev = projects.filter((p) => p.status === 'testing' || p.status === 'development' || p.status === 'planned').length;
   const modules = projects.reduce((n, p) => n + p.features.length, 0);
 
   useGSAP(
@@ -150,4 +150,4 @@ export default function Home() {
       </footer>
     </div>
   );
-} 
+}

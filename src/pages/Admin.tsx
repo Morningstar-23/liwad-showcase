@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,8 @@ import { useShowcase } from '../context/ShowcaseContext';
 import { sceneState } from '../lib/scene';
 import { getLenis } from '../lib/smooth';
 import { Logo } from '../components/Icons';
+import PillTrack from '../components/PillTrack';
+import { enter, leave, rowIn, rowOut, rowsSwap } from '../lib/motion';
 
 /* ------------------------------------------------------------------ */
 /* constants & helpers                                                 */
@@ -32,6 +35,7 @@ interface SegOption<T extends string> {
 // Same colours as the public `.badge.<status>` styles, so admin and site agree.
 const statusColors: Record<Status, string> = {
   live: '#34d399',
+  testing: '#22d3ee',
   development: '#fbbf24',
   planned: '#a78bfa',
   maintenance: '#60a5fa',
@@ -53,7 +57,10 @@ const roadmapOptions: SegOption<RoadmapItem['state']>[] = [
 const ACCENT_SWATCHES = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#fb923c', '#60a5fa', '#2dd4bf'];
 
 const TAGLINE_MAX = 80;
+const FOLD_KEY = 'liwad-admin-folds';
 const LAN_URL = /^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i;
+const MAX_SCREEN_WIDTH = 1920;
+const WEBP_QUALITY = 0.86;
 
 const emptyProject = (nextOrder: number): Project => ({
   slug: `system-${nextOrder}`,
@@ -76,6 +83,38 @@ const emptyProject = (nextOrder: number): Project => ({
   roadmap: [{ label: 'Initial build', state: 'doing' }],
   connects: [],
 });
+
+const formatBytes = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+async function toWebP(file: File): Promise<File> {
+  if (file.type === 'image/svg+xml') return file;
+
+  const bmp = await createImageBitmap(file);
+  try {
+    const needsResize = bmp.width > MAX_SCREEN_WIDTH;
+    if (file.type === 'image/webp' && !needsResize) return file;
+
+    const scale = needsResize ? MAX_SCREEN_WIDTH / bmp.width : 1;
+    const width = Math.round(bmp.width * scale);
+    const height = Math.round(bmp.height * scale);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.drawImage(bmp, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', WEBP_QUALITY));
+    if (!blob) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'screen';
+    return new File([blob], `${baseName}.webp`, { type: 'image/webp' });
+  } finally {
+    bmp.close();
+  }
+}
 
 const slugify = (s: string) =>
   s
@@ -108,11 +147,35 @@ function moveItem<T>(arr: T[], from: number, to: number): T[] {
   return next;
 }
 
-function listOps<T extends object>(items: T[], commit: (next: T[]) => void) {
+type RowScope = 'screens' | 'links' | 'metrics' | 'features' | 'roadmap';
+
+/** Repeating rows carry data-row, so add / remove / reorder can be animated against their DOM nodes. */
+const rowsOf = (scope: RowScope) =>
+  Array.from(document.querySelectorAll<HTMLElement>(`#secbody-${scope} [data-row="${scope}"]`));
+
+/** A reorder waiting to be played by a layout effect once React has re-rendered the swapped rows. */
+const pendingMove: { current: { scope: RowScope; from: number; to: number; ta: number; tb: number } | null } = { current: null };
+let removing = false;
+
+function listOps<T extends object>(items: T[], commit: (next: T[]) => void, scope: RowScope, onMove: () => void) {
   return {
     update: (i: number, p: Partial<T>) => commit(items.map((x, k) => (k === i ? { ...x, ...p } : x))),
-    remove: (i: number) => commit(items.filter((_, k) => k !== i)),
-    move: (i: number, dir: -1 | 1) => commit(moveItem(items, i, i + dir)),
+    remove: (i: number) => {
+      if (removing) return;
+      removing = true;
+      rowOut(rowsOf(scope)[i], () => {
+        removing = false;
+        commit(items.filter((_, k) => k !== i));
+      });
+    },
+    move: (i: number, dir: -1 | 1) => {
+      const to = i + dir;
+      if (to < 0 || to >= items.length) return;
+      const rows = rowsOf(scope);
+      pendingMove.current = { scope, from: i, to, ta: rows[i]?.offsetTop ?? 0, tb: rows[to]?.offsetTop ?? 0 };
+      commit(moveItem(items, i, to));
+      onMove();
+    },
   };
 }
 
@@ -127,6 +190,8 @@ const paths = {
   plus: 'M12 5v14M5 12h14',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   search: 'm21 21-4.3-4.3M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z',
+  chevsUp: 'M17 11l-5-5-5 5M17 18l-5-5-5 5',
+  chevsDown: 'M7 6l5 5 5-5M7 13l5 5 5-5',
 };
 
 const Ico = ({ name, size = 16 }: { name: keyof typeof paths; size?: number }) => (
@@ -163,7 +228,7 @@ function Segmented<T extends string>({
   variant?: 'field' | 'solid';
 }) {
   return (
-    <div className={`adm-seg ${variant}`} role="radiogroup" aria-label={label}>
+    <PillTrack className={`adm-seg ${variant}`} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -177,7 +242,7 @@ function Segmented<T extends string>({
           {o.label}
         </button>
       ))}
-    </div>
+    </PillTrack>
   );
 }
 
@@ -354,8 +419,8 @@ function DropZone({ uploading, onFiles }: { uploading: boolean; onFiles: (files:
       />
       <Ico name="upload" size={20} />
       <div>
-        <b>{uploading ? 'Uploading…' : 'Drop screenshots here, or click to browse'}</b>
-        <small>Crop out the browser bar first. Best size is about 1920×880 (2.2:1).</small>
+        <b>{uploading ? 'Compressing & uploading…' : 'Drop screenshots here, or click to browse'}</b>
+        <small>PNG/JPG images auto-convert to WebP (max 1920px). Crop out the browser bar first.</small>
       </div>
     </div>
   );
@@ -449,11 +514,18 @@ export default function Admin() {
   const [siteDraft, setSiteDraft] = useState<SiteConfig>(site);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err'; id: number } | null>(null);
   const [query, setQuery] = useState('');
   const [activeSec, setActiveSec] = useState('basics');
   const [engaged, setEngaged] = useState(false);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  });
+  const [moveSeq, setMoveSeq] = useState(0);
   const [pulse, setPulse] = useState({ id: '', n: 0 });
 
   const toastTimer = useRef<number>(0);
@@ -461,6 +533,9 @@ export default function Admin() {
   const lockSpy = useRef(0);
   const systemForm = useRef<HTMLFormElement>(null);
   const siteForm = useRef<HTMLFormElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const toastEl = useRef<HTMLDivElement>(null);
+  const seenRows = useRef<{ key: string; counts: Record<string, number> }>({ key: '', counts: {} });
 
   const patch = (p: Partial<Project>) => setDraft((d) => ({ ...d, ...p }));
 
@@ -560,10 +635,58 @@ export default function Admin() {
     return () => io.disconnect();
   }, [tab, session, isNew, selectedSlug]);
 
+  /* remember which sections are folded */
+  useEffect(() => {
+    try {
+      localStorage.setItem(FOLD_KEY, JSON.stringify(collapsed));
+    } catch {
+      /* private mode: folds just won't persist */
+    }
+  }, [collapsed]);
+
+  /* the editor area fades up when you change tab or sign in */
+  useLayoutEffect(() => {
+    enter(stage.current, { y: 14 });
+  }, [tab, Boolean(session)]);
+
+  /* rows slide in when added and swap smoothly when reordered */
+  useLayoutEffect(() => {
+    const key = `${baseline}|${isNew}`;
+    const lists: [RowScope, number][] = [
+      ['screens', draft.screens.length],
+      ['links', draft.live?.length ?? 0],
+      ['metrics', draft.metrics.length],
+      ['features', draft.features.length],
+      ['roadmap', draft.roadmap?.length ?? 0],
+    ];
+    const seen = seenRows.current;
+    if (seen.key === key) {
+      lists.forEach(([scope, n]) => {
+        const prev = seen.counts[scope];
+        if (prev !== undefined && n > prev) rowsOf(scope).slice(prev).forEach((row) => rowIn(row));
+      });
+    }
+    seen.key = key;
+    seen.counts = Object.fromEntries(lists);
+    const m = pendingMove.current;
+    if (m) {
+      pendingMove.current = null;
+      const rows = rowsOf(m.scope);
+      rowsSwap(rows[m.to], rows[m.from], m.ta - m.tb, m.tb - m.ta);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.screens.length, draft.live?.length, draft.metrics.length, draft.features.length, draft.roadmap?.length, baseline, isNew, moveSeq, tab]);
+
+  const dismissToast = (id: number) => {
+    window.clearTimeout(toastTimer.current);
+    leave(toastEl.current, () => setToast((t) => (t && t.id === id ? null : t)), { y: 14, duration: 0.22 });
+  };
+
   const notify = (msg: string, kind: 'ok' | 'err' = 'ok') => {
     window.clearTimeout(toastTimer.current);
-    setToast({ msg, kind });
-    toastTimer.current = window.setTimeout(() => setToast(null), kind === 'err' ? 7000 : 4000);
+    const id = Date.now();
+    setToast({ msg, kind, id });
+    toastTimer.current = window.setTimeout(() => dismissToast(id), kind === 'err' ? 7000 : 4000);
   };
 
   const jumpTo = (id: string) => {
@@ -590,7 +713,20 @@ export default function Admin() {
 
   const okToLeave = () => !dirty || window.confirm('You have unsaved changes. Discard them?');
 
-  /* ---------------- handlers (Supabase logic unchanged) ---------------- */
+  /** Fade the system editor out, run the change, then fade the new content in. */
+  const swapEditor = (change: () => void) => {
+    leave(systemForm.current, () => {
+      change();
+      window.setTimeout(() => enter(systemForm.current, { y: 10 }), 70);
+    });
+  };
+
+  const switchTab = (next: 'systems' | 'site') => {
+    if (next === tab) return;
+    leave(stage.current, () => setTab(next), { y: -6 });
+  };
+
+  /* ---------------- handlers (Supabase logic) ---------------- */
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -609,25 +745,31 @@ export default function Admin() {
   const handleSelect = (p: Project) => {
     if (!isNew && p.slug === selectedSlug) return;
     if (!okToLeave()) return;
-    setIsNew(false);
-    setSelectedSlug(p.slug);
-    setTab('systems');
+    swapEditor(() => {
+      setIsNew(false);
+      setSelectedSlug(p.slug);
+      setTab('systems');
+    });
   };
 
   const handleCreateNew = () => {
     if (!okToLeave()) return;
     const nextOrder = (projects.reduce((m, p) => Math.max(m, p.order), 0) || 0) + 1;
-    setIsNew(true);
-    setSelectedSlug('');
-    setDraft(emptyProject(nextOrder));
-    setTab('systems');
+    swapEditor(() => {
+      setIsNew(true);
+      setSelectedSlug('');
+      setDraft(emptyProject(nextOrder));
+      setTab('systems');
+    });
   };
 
   const handleDiscard = () => {
     if (isNew) {
       if (!window.confirm('Discard this new system?')) return;
-      setIsNew(false);
-      setSelectedSlug(projects[0]?.slug ?? '');
+      swapEditor(() => {
+        setIsNew(false);
+        setSelectedSlug(projects[0]?.slug ?? '');
+      });
       return;
     }
     setDraft(JSON.parse(baseline) as Project);
@@ -676,6 +818,7 @@ export default function Admin() {
     setSelectedSlug('');
     await refresh();
     notify('System deleted.');
+    window.setTimeout(() => enter(systemForm.current, { y: 10 }), 70);
   };
 
   const handleSeedLocal = async () => {
@@ -724,24 +867,43 @@ export default function Admin() {
 
     const added: Screen[] = [];
     let failure = '';
+    let rawBytes = 0;
+    let outBytes = 0;
+
     for (let i = 0; i < files.length; i++) {
-      const file = files[i];
+      const original = files[i];
+      rawBytes += original.size;
+      let file = original;
+      try {
+        file = await toWebP(original);
+      } catch {
+        file = original;
+      }
+      outBytes += file.size;
+
       const ext = file.name.split('.').pop() || 'webp';
       const base = slugify(file.name.replace(/\.[^.]+$/, '')) || 'screen';
       const path = `${cleanSlug}/${Date.now()}-${i}-${base}.${ext}`;
-      const { error } = await supabase.storage.from('project-screens').upload(path, file, { upsert: true });
+      const { error } = await supabase.storage
+        .from('project-screens')
+        .upload(path, file, { upsert: true, contentType: file.type || undefined });
       if (error) {
         failure = error.message;
         continue;
       }
       const { data } = supabase.storage.from('project-screens').getPublicUrl(path);
-      added.push({ src: data.publicUrl, title: file.name.replace(/\.[^.]+$/, ''), caption: '' });
+      added.push({ src: data.publicUrl, title: original.name.replace(/\.[^.]+$/, ''), caption: '' });
     }
 
     setUploading(false);
     if (added.length) setDraft((d) => ({ ...d, screens: [...d.screens, ...added] }));
     if (failure) notify(`Upload failed: ${failure}`, 'err');
-    else notify(`${added.length} screenshot${added.length > 1 ? 's' : ''} uploaded. Save the system to publish ${added.length > 1 ? 'them' : 'it'}.`);
+    else {
+      const stats = outBytes < rawBytes ? ` (${formatBytes(rawBytes)} → ${formatBytes(outBytes)})` : '';
+      notify(
+        `${added.length} screenshot${added.length > 1 ? 's' : ''} uploaded${stats}. Save the system to publish ${added.length > 1 ? 'them' : 'it'}.`,
+      );
+    }
   };
 
   /* ---------------- early states ---------------- */
@@ -802,11 +964,12 @@ export default function Admin() {
 
   const live = draft.live ?? [];
   const roadmap = draft.roadmap ?? [];
-  const screens = listOps<Screen>(draft.screens, (next) => patch({ screens: next }));
-  const links = listOps<LiveLink>(live, (next) => patch({ live: next }));
-  const metrics = listOps<Metric>(draft.metrics, (next) => patch({ metrics: next }));
-  const features = listOps<Feature>(draft.features, (next) => patch({ features: next }));
-  const steps = listOps<RoadmapItem>(roadmap, (next) => patch({ roadmap: next }));
+  const bump = () => setMoveSeq((n) => n + 1);
+  const screens = listOps<Screen>(draft.screens, (next) => patch({ screens: next }), 'screens', bump);
+  const links = listOps<LiveLink>(live, (next) => patch({ live: next }), 'links', bump);
+  const metrics = listOps<Metric>(draft.metrics, (next) => patch({ metrics: next }), 'metrics', bump);
+  const features = listOps<Feature>(draft.features, (next) => patch({ features: next }), 'features', bump);
+  const steps = listOps<RoadmapItem>(roadmap, (next) => patch({ roadmap: next }), 'roadmap', bump);
 
   const accent = isHex(draft.accent) ? draft.accent : '#38bdf8';
   const q = query.trim().toLowerCase();
@@ -824,6 +987,13 @@ export default function Admin() {
     { id: 'roadmap', label: 'Roadmap', count: roadmap.length },
     { id: 'stack', label: 'Stack' },
   ];
+
+  const openCount = jump.filter((j) => !collapsed[j.id]).length;
+  const foldAll = (shut: boolean) => setCollapsed(Object.fromEntries(jump.map((j) => [j.id, shut])));
+  const fold = (id: string) => ({
+    open: !collapsed[id],
+    onToggle: () => setCollapsed((c) => ({ ...c, [id]: !c[id] })),
+  });
 
   const sp = (id: string) => ({
     active: engaged && activeSec === id,
@@ -856,7 +1026,7 @@ export default function Admin() {
             variant="solid"
             label="Editor section"
             value={tab}
-            onChange={setTab}
+            onChange={switchTab}
             options={[
               { value: 'systems', label: 'Systems' },
               { value: 'site', label: 'Site branding' },
@@ -872,14 +1042,15 @@ export default function Admin() {
       </header>
 
       {toast && (
-        <div className={`adm-toast ${toast.kind}`} role={toast.kind === 'err' ? 'alert' : 'status'}>
+        <div key={toast.id} ref={toastEl} className={`adm-toast ${toast.kind}`} role={toast.kind === 'err' ? 'alert' : 'status'}>
           <span>{toast.msg}</span>
-          <button type="button" aria-label="Dismiss message" onClick={() => setToast(null)}>
+          <button type="button" aria-label="Dismiss message" onClick={() => dismissToast(toast.id)}>
             ×
           </button>
         </div>
       )}
 
+      <div ref={stage} className="adm-stage">
       {tab === 'site' ? (
         <form ref={siteForm} className="panel adm-panel adm-form adm-editor" onSubmit={handleSaveSite}>
           <div className="adm-bar">
@@ -924,6 +1095,7 @@ export default function Admin() {
               </div>
             </div>
 
+            <Section id="site-identity" title="Organization" hint="Names used across the site" {...fold('site-identity')}>
             <div className="adm-row2">
               <Field label="Organization">
                 <input value={siteDraft.org} onChange={(e) => setSiteDraft({ ...siteDraft, org: e.target.value })} />
@@ -935,6 +1107,8 @@ export default function Admin() {
             <Field label="Showcase title">
               <input value={siteDraft.title} onChange={(e) => setSiteDraft({ ...siteDraft, title: e.target.value })} />
             </Field>
+            </Section>
+            <Section id="site-hero" title="Home page headline" hint="The big text on the landing page" {...fold('site-hero')}>
             <div className="adm-row2">
               <Field label="Headline, line 1">
                 <input
@@ -952,6 +1126,8 @@ export default function Admin() {
             <Field label="Subtitle">
               <textarea rows={3} value={siteDraft.subtitle} onChange={(e) => setSiteDraft({ ...siteDraft, subtitle: e.target.value })} />
             </Field>
+            </Section>
+            <Section id="site-presenter" title="Presenter" hint="Credit on the cover and end slides" {...fold('site-presenter')}>
             <div className="adm-row2">
               <Field label="Presenter">
                 <input value={siteDraft.presenter} onChange={(e) => setSiteDraft({ ...siteDraft, presenter: e.target.value })} />
@@ -960,6 +1136,7 @@ export default function Admin() {
                 <input value={siteDraft.presenterRole} onChange={(e) => setSiteDraft({ ...siteDraft, presenterRole: e.target.value })} />
               </Field>
             </div>
+            </Section>
           </div>
         </form>
       ) : (
@@ -980,7 +1157,7 @@ export default function Admin() {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <div className="adm-list">
+            <PillTrack className="adm-list" aria-label="Systems">
               {isNew && (
                 <div className="adm-item active" style={{ '--acc': accent } as CSSProperties}>
                   <span className="adm-item-main">
@@ -1016,7 +1193,7 @@ export default function Admin() {
                 );
               })}
               {!visible.length && <Empty>No systems match “{query}”.</Empty>}
-            </div>
+            </PillTrack>
           </aside>
 
           {/* ---------------- editor ---------------- */}
@@ -1056,14 +1233,27 @@ export default function Admin() {
                   </button>
                 </div>
               </div>
-              <nav className="adm-jump" aria-label="Jump to section">
-                {jump.map((j) => (
-                  <button key={j.id} type="button" className={activeSec === j.id ? 'on' : ''} onClick={() => jumpTo(j.id)}>
-                    {j.label}
-                    {j.count !== undefined && <b>{j.count}</b>}
+              <div className="adm-jumprow">
+                <PillTrack as="nav" className="adm-jump" aria-label="Jump to section">
+                  {jump.map((j) => (
+                    <button key={j.id} type="button" className={activeSec === j.id ? 'on' : ''} onClick={() => jumpTo(j.id)}>
+                      {j.label}
+                      {j.count !== undefined && <b>{j.count}</b>}
+                    </button>
+                  ))}
+                </PillTrack>
+                <div className="adm-fold" role="group" aria-label="Fold sections">
+                  <button type="button" title="Collapse all sections" aria-label="Collapse all sections" disabled={openCount === 0} onClick={() => foldAll(true)}>
+                    <Ico name="chevsUp" size={15} />
                   </button>
-                ))}
-              </nav>
+                  <button type="button" title="Expand all sections" aria-label="Expand all sections" disabled={openCount === jump.length} onClick={() => foldAll(false)}>
+                    <Ico name="chevsDown" size={15} />
+                  </button>
+                  <span className="adm-fold-count">
+                    {openCount}/{jump.length} open
+                  </span>
+                </div>
+              </div>
             </div>
 
             <div className="adm-body">
@@ -1086,7 +1276,7 @@ export default function Admin() {
               </div>
 
               {/* BASICS */}
-              <Section id="basics" title="Basics" fixed {...sp("basics")}>
+              <Section id="basics" title="Basics" hint="Name, status, colour and tagline" {...sp("basics")}>
                 <div className="adm-field">
                   <span className="adm-label">Status</span>
                   <Segmented label="Status" value={draft.status} options={statusOptions} onChange={(status) => patch({ status })} />
@@ -1164,7 +1354,7 @@ export default function Admin() {
               </Section>
 
               {/* STORY */}
-              <Section id="story" title="Problem and solution" fixed {...sp("story")}>
+              <Section id="story" title="Problem and solution" hint="Shown on the overview slide" {...sp("story")}>
                 <div className="adm-row2">
                   <Field label="The problem">
                     <textarea rows={5} value={draft.problem} onChange={(e) => patch({ problem: e.target.value })} />
@@ -1178,7 +1368,7 @@ export default function Admin() {
               {/* SCREENS */}
               <Section id="screens" {...sp("screens")} title="Screenshots" count={draft.screens.length} hint="Shown in the gallery and as deck slides">
                 {draft.screens.map((sc, idx) => (
-                  <div className="adm-subcard" key={idx}>
+                  <div className="adm-subcard" data-row="screens" key={idx}>
                     <div className="adm-sub-head">
                       <span className="adm-idx">{idx + 1}</span>
                       <span className="adm-sub-title">{sc.title || 'Untitled screen'}</span>
@@ -1209,7 +1399,7 @@ export default function Admin() {
               <Section id="links" {...sp("links")} title="Live links" count={live.length} hint="Each link becomes a switchable tab in the live demo">
                 {!live.length && <Empty>No live links yet. Add one to enable the live demo slide.</Empty>}
                 {live.map((l, idx) => (
-                  <div className="adm-subcard" key={idx}>
+                  <div className="adm-subcard" data-row="links" key={idx}>
                     <div className="adm-sub-head">
                       <span className="adm-idx">{idx + 1}</span>
                       <span className="adm-sub-title">{l.label || 'Untitled link'}</span>
@@ -1253,7 +1443,7 @@ export default function Admin() {
               <Section id="metrics" {...sp("metrics")} title="Metrics" count={draft.metrics.length} hint="Numbers animate as counters; text shows as-is">
                 {!draft.metrics.length && <Empty>No metrics yet. Add up to four for the strongest slide.</Empty>}
                 {draft.metrics.map((m, idx) => (
-                  <div className="adm-subcard" key={idx}>
+                  <div className="adm-subcard" data-row="metrics" key={idx}>
                     <div className="adm-sub-head">
                       <span className="adm-idx">{idx + 1}</span>
                       <span className="adm-sub-title">{m.label || 'Untitled metric'}</span>
@@ -1295,7 +1485,7 @@ export default function Admin() {
               <Section id="features" {...sp("features")} title="Features" count={draft.features.length} hint="Six per slide in the deck">
                 {!draft.features.length && <Empty>No features yet. Each one becomes a card on the system page.</Empty>}
                 {draft.features.map((f, idx) => (
-                  <div className="adm-subcard" key={idx}>
+                  <div className="adm-subcard" data-row="features" key={idx}>
                     <div className="adm-sub-head">
                       <span className="adm-idx">{idx + 1}</span>
                       <span className="adm-sub-title">{f.title || 'Untitled feature'}</span>
@@ -1318,7 +1508,7 @@ export default function Admin() {
               <Section id="roadmap" {...sp("roadmap")} title="Roadmap" count={roadmap.length} hint="Order here is the order shown">
                 {!roadmap.length && <Empty>No milestones yet.</Empty>}
                 {roadmap.map((r, idx) => (
-                  <div className="adm-subcard compact" key={idx}>
+                  <div className="adm-subcard compact" data-row="roadmap" key={idx}>
                     <span className="adm-idx">{idx + 1}</span>
                     <Field label="Milestone">
                       <input value={r.label} onChange={(e) => steps.update(idx, { label: e.target.value })} />
@@ -1373,6 +1563,7 @@ export default function Admin() {
           </form>
         </div>
       )}
+      </div>
       {tab === 'systems' && <div className="adm-tail" aria-hidden="true" />}
     </div>
   );

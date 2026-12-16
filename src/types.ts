@@ -1,4 +1,4 @@
-export type Status = 'live' | 'development' | 'planned' | 'maintenance' | 'archived';
+export type Status = 'live' | 'testing' | 'development' | 'planned' | 'maintenance' | 'archived';
 
 export interface Feature {
   title: string;

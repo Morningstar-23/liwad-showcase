@@ -184,7 +184,14 @@ function Inner({ slug }: { slug: string }) {
 
       {show('metrics') && (
         <section className="wrap" style={{ paddingBottom: 40 }}>
-          <div className="metrics" data-reveal>
+          <div
+            className="metrics"
+            data-reveal
+            style={{
+              ['--metric-cols' as string]:
+                p.metrics.length <= 4 ? Math.max(1, p.metrics.length) : p.metrics.length <= 6 ? 3 : 4,
+            }}
+          >
             {p.metrics.map((m) => (
               <div key={m.label}>
                 <div className="stat-num">

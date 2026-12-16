@@ -321,7 +321,6 @@ liwad-showcase
 │  │  ├─ deck.ts
 │  │  ├─ format.ts
 │  │  ├─ gsap.ts
-│  │  ├─ index.ts
 │  │  ├─ motion.ts
 │  │  ├─ reveal.ts
 │  │  ├─ roadmap.ts

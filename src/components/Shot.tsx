@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { hostOf } from '../lib/format';
+import { assetUrl, hostOf } from '../lib/format';
 
 export function Shot({ src, alt, hint }: { src?: string; alt: string; hint?: string }) {
   const [err, setErr] = useState(false);
-  if (!src || err)
+  const resolved = assetUrl(src);
+  if (!resolved || err)
     return (
       <div className="ph">
         <div>
@@ -12,7 +13,7 @@ export function Shot({ src, alt, hint }: { src?: string; alt: string; hint?: str
         </div>
       </div>
     );
-  return <img src={src} alt={alt} loading="lazy" draggable={false} onError={() => setErr(true)} />;
+  return <img src={resolved} alt={alt} loading="lazy" draggable={false} onError={() => setErr(true)} />;
 }
 
 export function BrowserFrame({

@@ -294,16 +294,16 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
-      {show('live') && p.live && (
+     {show('live') && p.live && (
         <section className="section">
           <div className="wrap">
             <span className="eyebrow">Live view</span>
             <h2 className="h2" style={{ marginBottom: 40 }}>
               <Chars text="Try the real thing" />
             </h2>
-            <div data-reveal>
-              <LiveEmbed links={p.live} />
-            </div>
+          </div>
+          <div className="wrap live-wide" data-reveal>
+            <LiveEmbed links={p.live} />
           </div>
         </section>
       )}

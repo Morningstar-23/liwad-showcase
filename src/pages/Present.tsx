@@ -390,6 +390,7 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
           </div>
         </section>
       );
+
     case 'live':
       return (
         <section className="slide slide-live">
@@ -397,11 +398,12 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
             <span className="eyebrow">Live demo</span>
             <h2 style={{ fontSize: 'clamp(22px,2.6vw,38px)', margin: 0 }}>{slide.project.shortName}</h2>
           </div>
-          <div className="embed" data-s style={{ width: 'min(100%, calc((100vh - 290px) * 1.78))', margin: '0 auto' }}>
+          <div data-s>
             <LiveEmbed links={slide.project.live!} />
           </div>
         </section>
       );
+
     case 'stack': {
       const p = slide.project;
       const shipped = shippedOf(p);

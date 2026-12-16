@@ -10,6 +10,15 @@ export const hostOf = (url: string) => {
   }
 };
 
+export const assetUrl = (src?: string) => {
+  if (!src) return src;
+  if (/^(https?:|data:|blob:)/i.test(src)) return src;
+  const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+  const clean = src.startsWith('/') ? src : `/${src}`;
+  if (base && clean.startsWith(`${base}/`)) return clean;
+  return `${base}${clean}`;
+};
+
 export interface FormattedMetric {
   prefix: string;
   target: number | string;

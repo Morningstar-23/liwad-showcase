@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { LiveLink } from '../types';
 import { BrowserFrame } from './Shot';
 import { External, Play } from './Icons';
 
-const VIEW_W = 1600;
-
 /**
- * Embeds a live site in a scaled desktop-size iframe.
+ * Embeds a live site in a native 1:1 iframe.
  * - Loads only on click (keeps the page fast, avoids hitting servers needlessly).
  * - Warns when the https page can't load an http:// site (mixed content).
  * - Some sites forbid embedding (X-Frame-Options / CSP). The "Open in new tab" button is the fallback.
@@ -14,16 +12,7 @@ const VIEW_W = 1600;
 export default function LiveEmbed({ links, autoLoad = false }: { links: LiveLink[]; autoLoad?: boolean }) {
   const [idx, setIdx] = useState(0);
   const [loaded, setLoaded] = useState(autoLoad);
-  const [scale, setScale] = useState(0.5);
-  const stage = useRef<HTMLDivElement>(null);
   const link = links[idx];
-
-  useEffect(() => {
-    if (!stage.current) return;
-    const ro = new ResizeObserver(([e]) => setScale(e.contentRect.width / VIEW_W));
-    ro.observe(stage.current);
-    return () => ro.disconnect();
-  }, [loaded]);
 
   const mixed = typeof window !== 'undefined' && window.location.protocol === 'https:' && link.url.startsWith('http:');
 
@@ -46,13 +35,12 @@ export default function LiveEmbed({ links, autoLoad = false }: { links: LiveLink
         </div>
       )}
       <BrowserFrame url={link.url} alt={link.label}>
-        <div className="embed-stage" ref={stage}>
+        <div className="embed-stage">
           {loaded && !mixed ? (
             <iframe
               key={link.url}
               src={link.url}
               title={link.label}
-              style={{ transform: `scale(${scale})`, height: `${(stage.current?.clientHeight ?? 560) / scale}px` }}
               loading="lazy"
               referrerPolicy="no-referrer"
             />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { SiteConfig } from '../types';
 import { useShowcase } from '../context/ShowcaseContext';
-import { buildDeck, slideAccent, slideProject, slideTitle, type Slide } from '../lib/deck';
+import { buildDeck, shippedOf, slideAccent, slideProject, slideTitle, type Slide } from '../lib/deck';
 import { gsap } from '../lib/gsap';
 import { getLenis } from '../lib/smooth';
 import { sceneState } from '../lib/scene';
@@ -12,6 +12,8 @@ import Counter from '../components/Counter';
 import StatusBadge from '../components/StatusBadge';
 import { BrowserFrame } from '../components/Shot';
 import LiveEmbed from '../components/LiveEmbed';
+import AudienceGrid from '../components/Audience';
+import { IdeasStrip, RoadmapLanes, RoadmapSummary } from '../components/Roadmap';
 import { ArrowLeft, ArrowRight, Close, Expand, Grid } from '../components/Icons';
 
 export default function Present() {
@@ -25,6 +27,7 @@ export default function Present() {
   const [i, setI] = useState(() => Math.min(deck.length - 1, Math.max(0, Number(sp.get('s') ?? 0) || 0)));
   const [overview, setOverview] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const ovRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   const dirRef = useRef(1);
   const slide = deck[i];
@@ -68,6 +71,15 @@ export default function Present() {
     return () => ctx.revert();
   }, [i, deck]);
 
+  /* when the overview opens: focus it (so arrow keys / PageDown scroll it) and bring the current slide into view */
+  useEffect(() => {
+    if (!overview) return;
+    const box = ovRef.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.querySelector<HTMLElement>('.ov-item.now')?.scrollIntoView({ block: 'center' });
+  }, [overview]);
+
   const go = useCallback(
     (to: number) => {
       if (busy.current || to === i || to < 0 || to >= deck.length) return;
@@ -103,6 +115,7 @@ export default function Present() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (overview && !['Escape', 'o', 'O', 'f', 'F'].includes(e.key)) return; // let the overview scroll and its buttons work natively
       switch (e.key) {
         case 'ArrowRight':
         case 'PageDown':
@@ -145,6 +158,7 @@ export default function Present() {
     let x0 = 0;
     const s = (e: TouchEvent) => (x0 = e.touches[0].clientX);
     const e_ = (e: TouchEvent) => {
+      if (overview) return;
       const dx = e.changedTouches[0].clientX - x0;
       if (Math.abs(dx) > 60) go(i + (dx < 0 ? 1 : -1));
     };
@@ -154,7 +168,7 @@ export default function Present() {
       window.removeEventListener('touchstart', s);
       window.removeEventListener('touchend', e_);
     };
-  }, [go, i]);
+  }, [go, i, overview]);
 
   const accent = slideAccent(slide, '#38bdf8');
   const p = slideProject(slide);
@@ -184,7 +198,14 @@ export default function Present() {
         <button className="deck-edge" style={{ right: 0 }} onClick={() => go(i + 1)} aria-label="Next" />
         <SlideView key={i} slide={slide} site={site} />
         {overview && (
-          <div className="overview">
+          <div
+            className="overview"
+            ref={ovRef}
+            tabIndex={-1}
+            data-lenis-prevent
+            onWheel={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+          >
             <div className="overview-grid">
               {deck.map((s, k) => (
                 <button
@@ -292,6 +313,18 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
         </section>
       );
     }
+    case 'users':
+      return (
+        <section className="slide">
+          <span className="eyebrow" data-s>
+            Users {slide.parts > 1 ? `· ${slide.part}/${slide.parts}` : ''}
+          </span>
+          <h2>
+            <Chars text="Who uses it" />
+          </h2>
+          <AudienceGrid users={slide.items} slide />
+        </section>
+      );
     case 'features':
       return (
         <section className="slide">
@@ -370,36 +403,64 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
       );
     case 'stack': {
       const p = slide.project;
+      const shipped = shippedOf(p);
       return (
         <section className="slide">
           <span className="eyebrow" data-s>
             Under the hood
           </span>
           <h2>
-            <Chars text="Stack & roadmap" />
+            <Chars text="Stack & what’s shipped" />
           </h2>
           <div className="slide-split" style={{ alignItems: 'start' }}>
-            <div className="panel" data-s>
-              <span className="tag">Tech stack</span>
-              <div className="tech-row">
-                {p.tech.map((t) => (
-                  <span className="chip" key={t}>
-                    {t}
-                  </span>
-                ))}
+            {p.tech.length > 0 && (
+              <div className="panel" data-s>
+                <span className="tag">Tech stack</span>
+                <div className="tech-row">
+                  {p.tech.map((t) => (
+                    <span className="chip" key={t}>
+                      {t}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-            <div className="panel" data-s>
-              <span className="tag">Status &amp; roadmap</span>
-              <ul className="timeline">
-                {(p.roadmap ?? []).map((r) => (
-                  <li key={r.label} className={r.state}>
-                    {r.label} <em>{r.state === 'done' ? 'shipped' : r.state === 'doing' ? 'in progress' : 'up next'}</em>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            )}
+            {shipped.length > 0 && (
+              <div className="panel" data-s>
+                <span className="tag">Shipped so far</span>
+                <ul className="timeline">
+                  {shipped.slice(0, 6).map((r, k) => (
+                    <li key={`${r.label}-${k}`} className="done">
+                      {r.label}
+                    </li>
+                  ))}
+                </ul>
+                {shipped.length > 6 && <p className="rm-more">+{shipped.length - 6} more shipped</p>}
+              </div>
+            )}
           </div>
+        </section>
+      );
+    }
+    case 'roadmap': {
+      const p = slide.project;
+      return (
+        <section className="slide slide-roadmap">
+          <div data-s style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
+            <span className="eyebrow">Roadmap {slide.parts > 1 ? `· ${slide.part}/${slide.parts}` : ''}</span>
+            <RoadmapSummary roadmap={p.roadmap ?? []} />
+          </div>
+          <h2>
+            <Chars text="Where it’s going" />
+          </h2>
+          <div data-s className="rm-stage">
+            <RoadmapLanes lanes={slide.lanes} />
+          </div>
+          {(slide.ideas?.length ?? 0) > 0 && (
+            <div data-s>
+              <IdeasStrip ideas={slide.ideas!} />
+            </div>
+          )}
         </section>
       );
     }

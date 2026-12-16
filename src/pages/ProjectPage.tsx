@@ -10,6 +10,11 @@ import Counter from '../components/Counter';
 import StatusBadge from '../components/StatusBadge';
 import { BrowserFrame } from '../components/Shot';
 import LiveEmbed from '../components/LiveEmbed';
+import AudienceGrid from '../components/Audience';
+import { IdeasStrip, RoadmapLanes, RoadmapSummary } from '../components/Roadmap';
+import { roadmapIdeas, roadmapLanes } from '../lib/roadmap';
+import { isShown } from '../lib/sections';
+import type { SectionKey } from '../types';
 import { ArrowRight, External, Play } from '../components/Icons';
 
 export default function ProjectPage() {
@@ -28,6 +33,9 @@ function Inner({ slug }: { slug: string }) {
   const next = projects[(idx + 1) % projects.length];
   const related = (p.connects ?? []).map((s) => getProject(s)).filter(Boolean);
   const liveUrl = p.live?.[0];
+  const users = p.users ?? [];
+  const show = (k: SectionKey) => isShown(p, k);
+  const roadmap = p.roadmap ?? [];
 
   useEffect(() => {
     sceneState.accent = p.accent;
@@ -94,14 +102,17 @@ function Inner({ slug }: { slug: string }) {
         });
       });
 
-      gsap.from('.timeline li', {
-        opacity: 0,
-        x: -16,
-        stagger: 0.08,
-        duration: 0.6,
-        ease: 'power3.out',
-        scrollTrigger: { trigger: '.timeline', start: 'top 85%', once: true },
-      });
+      if (el.querySelector('.aud-card')) {
+        gsap.from('.aud-card', {
+          opacity: 0,
+          y: 34,
+          duration: 0.8,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: { trigger: '.aud-grid', start: 'top 85%', once: true },
+        });
+      }
 
       const t = setTimeout(() => ScrollTrigger.refresh(), 400);
       return () => {
@@ -157,7 +168,7 @@ function Inner({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {p.metrics.length > 0 && (
+      {show('metrics') && (
         <section className="wrap" style={{ paddingBottom: 40 }}>
           <div className="metrics" data-reveal>
             {p.metrics.map((m) => (
@@ -172,6 +183,7 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
+      {show('overview') && (
       <section className="section">
         <div className="wrap">
           <span className="eyebrow">Overview</span>
@@ -190,7 +202,21 @@ function Inner({ slug }: { slug: string }) {
           </div>
         </div>
       </section>
+      )}
 
+      {show('users') && (
+        <section className="section" style={{ paddingTop: 0 }}>
+          <div className="wrap">
+            <span className="eyebrow">Users</span>
+            <h2 className="h2" style={{ marginBottom: 40 }}>
+              <Chars text="Who uses it" />
+            </h2>
+            <AudienceGrid users={users} />
+          </div>
+        </section>
+      )}
+
+      {show('features') && (
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
           <span className="eyebrow">Capabilities</span>
@@ -208,8 +234,9 @@ function Inner({ slug }: { slug: string }) {
           </div>
         </div>
       </section>
+      )}
 
-      {p.screens.length > 0 && (
+      {show('screens') && (
         <section className="gallery">
           <div className="gallery-head">
             <div>
@@ -246,7 +273,7 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
-      {p.live && p.live.length > 0 && (
+      {show('live') && p.live && (
         <section className="section">
           <div className="wrap">
             <span className="eyebrow">Live view</span>
@@ -260,22 +287,25 @@ function Inner({ slug }: { slug: string }) {
         </section>
       )}
 
+      {show('stack') && (p.tech.length > 0 || related.length > 0) && (
       <section className="section" style={{ paddingTop: 0 }}>
-        <div className="wrap two-col">
-          <div className="panel" data-reveal>
-            <span className="tag">Tech stack</span>
-            <div className="tech-row">
-              {p.tech.map((t) => (
-                <span className="chip" key={t}>
-                  {t}
-                </span>
-              ))}
-            </div>
+        <div className="wrap">
+          <div className="panel stack-panel" data-reveal>
+            {p.tech.length > 0 && (
+              <div>
+                <span className="tag">Tech stack</span>
+                <div className="tech-row">
+                  {p.tech.map((t) => (
+                    <span className="chip" key={t}>
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {related.length > 0 && (
-              <>
-                <span className="tag" style={{ display: 'block', marginTop: 34 }}>
-                  Connected systems
-                </span>
+              <div>
+                <span className="tag">Connected systems</span>
                 <div className="related">
                   {related.map((r) => (
                     <Link key={r!.slug} to={`/systems/${r!.slug}`} className="chip btnlike" style={{ color: 'var(--text)' }}>
@@ -283,21 +313,30 @@ function Inner({ slug }: { slug: string }) {
                     </Link>
                   ))}
                 </div>
-              </>
+              </div>
             )}
-          </div>
-          <div className="panel" data-reveal>
-            <span className="tag">Status &amp; roadmap</span>
-            <ul className="timeline">
-              {(p.roadmap ?? []).map((r) => (
-                <li key={r.label} className={r.state}>
-                  {r.label} <em>{r.state === 'done' ? 'shipped' : r.state === 'doing' ? 'in progress' : 'up next'}</em>
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
       </section>
+      )}
+
+      {show('roadmap') && (
+        <section className="section" style={{ paddingTop: 0 }}>
+          <div className="wrap">
+            <div className="rm-top">
+              <div>
+                <span className="eyebrow">Roadmap</span>
+                <h2 className="h2">
+                  <Chars text="Where it’s going" />
+                </h2>
+              </div>
+              <RoadmapSummary roadmap={roadmap} />
+            </div>
+            <RoadmapLanes lanes={roadmapLanes(roadmap)} shippedLimit={5} />
+            <IdeasStrip ideas={roadmapIdeas(roadmap)} />
+          </div>
+        </section>
+      )}
 
       <section className="wrap">
         <Link to={`/systems/${next.slug}`} className="next-up" style={{ ['--c' as string]: next.accent }}>

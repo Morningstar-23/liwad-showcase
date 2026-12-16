@@ -29,10 +29,39 @@ export interface LiveLink {
   note?: string;
 }
 
+/**
+ * Where an item sits on the roadmap:
+ *  done  = shipped
+ *  doing = in progress (shown as "Now")
+ *  next  = committed, up next
+ *  later = planned, no date yet
+ *  idea  = possible future update (shown in the endless ideas strip)
+ * Older data only used done | doing | next and keeps working unchanged.
+ */
+export type RoadmapState = 'done' | 'doing' | 'next' | 'later' | 'idea';
+
 export interface RoadmapItem {
   label: string;
-  state: 'done' | 'doing' | 'next';
+  state: RoadmapState;
+  /** one line of context, e.g. why it matters */
+  note?: string;
+  /** rough target, free text, e.g. "Q1 2027" */
+  eta?: string;
 }
+
+/** How a group relates to the system. */
+export type UserAccess = 'operates' | 'approves' | 'views';
+
+export interface SystemUser {
+  /** department, section or role, e.g. "Property Section" */
+  name: string;
+  /** what they use the system for */
+  role?: string;
+  access?: UserAccess;
+}
+
+/** Parts of a system that can be switched off for a presentation. */
+export type SectionKey = 'overview' | 'users' | 'features' | 'screens' | 'metrics' | 'live' | 'stack' | 'roadmap';
 
 export interface Project {
   slug: string;
@@ -49,6 +78,10 @@ export interface Project {
   owner: string;
   problem: string;
   solution: string;
+  /** who uses the system day to day (optional, older rows don't have it) */
+  users?: SystemUser[];
+  /** sections switched off on purpose; anything with no content is hidden automatically */
+  hiddenSections?: SectionKey[];
   features: Feature[];
   metrics: Metric[];
   screens: Screen[];

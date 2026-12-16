@@ -11,7 +11,8 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import type { Session } from '@supabase/supabase-js';
-import type { Feature, LiveLink, Metric, Project, RoadmapItem, Screen, SiteConfig, Status } from '../types';
+import type { Feature, LiveLink, Metric, Project, RoadmapItem, Screen, SectionKey, SiteConfig, Status, SystemUser, UserAccess } from '../types';
+import { SECTIONS, sectionHasContent } from '../lib/sections';
 import { statusMeta, statusOrder, projects as localProjects } from '../data';
 import { site as localSite } from '../data/site';
 import { supabase } from '../lib/supabase';
@@ -49,9 +50,17 @@ const statusOptions: SegOption<Status>[] = statusOrder.map((s) => ({
 }));
 
 const roadmapOptions: SegOption<RoadmapItem['state']>[] = [
-  { value: 'done', label: 'Done', dot: '#34d399' },
-  { value: 'doing', label: 'In progress', dot: '#fbbf24' },
-  { value: 'next', label: 'Up next', dot: '#38bdf8' },
+  { value: 'done', label: 'Shipped', dot: '#34d399' },
+  { value: 'doing', label: 'Now', dot: '#fbbf24' },
+  { value: 'next', label: 'Next', dot: '#38bdf8' },
+  { value: 'later', label: 'Later', dot: '#8f99ad' },
+  { value: 'idea', label: 'Idea', dot: '#a78bfa' },
+];
+
+const accessOptions: SegOption<UserAccess>[] = [
+  { value: 'operates', label: 'Operates' },
+  { value: 'approves', label: 'Approves' },
+  { value: 'views', label: 'Views' },
 ];
 
 const ACCENT_SWATCHES = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#fb923c', '#60a5fa', '#2dd4bf'];
@@ -75,6 +84,8 @@ const emptyProject = (nextOrder: number): Project => ({
   owner: 'IT / Systems',
   problem: '',
   solution: '',
+  users: [],
+  hiddenSections: [],
   features: [],
   metrics: [],
   screens: [],
@@ -147,7 +158,7 @@ function moveItem<T>(arr: T[], from: number, to: number): T[] {
   return next;
 }
 
-type RowScope = 'screens' | 'links' | 'metrics' | 'features' | 'roadmap';
+type RowScope = 'screens' | 'links' | 'metrics' | 'features' | 'roadmap' | 'users';
 
 /** Repeating rows carry data-row, so add / remove / reorder can be animated against their DOM nodes. */
 const rowsOf = (scope: RowScope) =>
@@ -658,6 +669,7 @@ export default function Admin() {
       ['metrics', draft.metrics.length],
       ['features', draft.features.length],
       ['roadmap', draft.roadmap?.length ?? 0],
+      ['users', draft.users?.length ?? 0],
     ];
     const seen = seenRows.current;
     if (seen.key === key) {
@@ -675,7 +687,7 @@ export default function Admin() {
       rowsSwap(rows[m.to], rows[m.from], m.ta - m.tb, m.tb - m.ta);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.screens.length, draft.live?.length, draft.metrics.length, draft.features.length, draft.roadmap?.length, baseline, isNew, moveSeq, tab]);
+  }, [draft.screens.length, draft.live?.length, draft.metrics.length, draft.features.length, draft.roadmap?.length, draft.users?.length, baseline, isNew, moveSeq, tab]);
 
   const dismissToast = (id: number) => {
     window.clearTimeout(toastTimer.current);
@@ -787,7 +799,7 @@ export default function Admin() {
     }
 
     setBusy(true);
-    const payload: Project = { ...draft, slug: cleanSlug };
+    const payload: Project = { ...draft, slug: cleanSlug, users: (draft.users ?? []).filter((u) => u.name.trim()) };
     const { error } = await supabase.from('projects').upsert(
       {
         slug: payload.slug,
@@ -964,11 +976,16 @@ export default function Admin() {
 
   const live = draft.live ?? [];
   const roadmap = draft.roadmap ?? [];
+  const users = draft.users ?? [];
+  const hiddenSecs = draft.hiddenSections ?? [];
+  const toggleSection = (key: SectionKey) =>
+    patch({ hiddenSections: hiddenSecs.includes(key) ? hiddenSecs.filter((k) => k !== key) : [...hiddenSecs, key] });
   const bump = () => setMoveSeq((n) => n + 1);
   const screens = listOps<Screen>(draft.screens, (next) => patch({ screens: next }), 'screens', bump);
   const links = listOps<LiveLink>(live, (next) => patch({ live: next }), 'links', bump);
   const metrics = listOps<Metric>(draft.metrics, (next) => patch({ metrics: next }), 'metrics', bump);
   const features = listOps<Feature>(draft.features, (next) => patch({ features: next }), 'features', bump);
+  const people = listOps<SystemUser>(users, (next) => patch({ users: next }), 'users', bump);
   const steps = listOps<RoadmapItem>(roadmap, (next) => patch({ roadmap: next }), 'roadmap', bump);
 
   const accent = isHex(draft.accent) ? draft.accent : '#38bdf8';
@@ -979,7 +996,9 @@ export default function Admin() {
 
   const jump = [
     { id: 'basics', label: 'Basics' },
+    { id: 'visibility', label: 'Visibility' },
     { id: 'story', label: 'Story' },
+    { id: 'users', label: 'Users', count: users.length },
     { id: 'screens', label: 'Screens', count: draft.screens.length },
     { id: 'links', label: 'Live links', count: live.length },
     { id: 'metrics', label: 'Metrics', count: draft.metrics.length },
@@ -1353,6 +1372,30 @@ export default function Admin() {
                 </Field>
               </Section>
 
+              {/* VISIBILITY */}
+              <Section id="visibility" {...sp("visibility")} title="Visibility" hint="Choose which parts show on the system page and in the presentation">
+                <div className="adm-chips">
+                  {SECTIONS.map(({ key, label, empty }) => {
+                    const off = hiddenSecs.includes(key);
+                    const has = sectionHasContent(draft, key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`chip btnlike ${!off ? 'on' : ''}`}
+                        aria-pressed={!off}
+                        title={!has ? `Hidden automatically: ${empty}` : off ? 'Switched off' : 'Shown'}
+                        onClick={() => toggleSection(key)}
+                      >
+                        {label}
+                        {!off && !has ? ' (empty)' : off ? ' (off)' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                <small className="adm-hint">A section with nothing in it is left out automatically. Switch one off to hide it even when it has content.</small>
+              </Section>
+
               {/* STORY */}
               <Section id="story" title="Problem and solution" hint="Shown on the overview slide" {...sp("story")}>
                 <div className="adm-row2">
@@ -1363,6 +1406,42 @@ export default function Admin() {
                     <textarea rows={5} value={draft.solution} onChange={(e) => patch({ solution: e.target.value })} />
                   </Field>
                 </div>
+              </Section>
+
+              {/* USERS */}
+              <Section id="users" {...sp("users")} title="Users" count={users.length} hint="Departments or roles that use this system, shown as cards">
+                {!users.length && <Empty>No users yet. Add the departments that use this system, like Property Section or Finance.</Empty>}
+                {users.map((u, idx) => (
+                  <div className="adm-subcard" data-row="users" key={idx}>
+                    <div className="adm-sub-head">
+                      <span className="adm-idx">{idx + 1}</span>
+                      <span className="adm-sub-title">{u.name || 'Untitled group'}</span>
+                      <RowTools index={idx} count={users.length} label="user group" onMove={(d) => people.move(idx, d)} onRemove={() => people.remove(idx)} />
+                    </div>
+                    <div className="adm-row2">
+                      <Field label="Department or role">
+                        <input placeholder="e.g. Property Section" value={u.name} onChange={(e) => people.update(idx, { name: e.target.value })} />
+                      </Field>
+                      <div className="adm-field">
+                        <span className="adm-label">Access</span>
+                        <Segmented
+                          label="Access"
+                          value={u.access ?? 'operates'}
+                          options={accessOptions}
+                          onChange={(access) => people.update(idx, { access })}
+                        />
+                      </div>
+                    </div>
+                    <Field label="What they use it for (optional)">
+                      <input
+                        placeholder="e.g. Records stock in and out, prints issuance slips"
+                        value={u.role ?? ''}
+                        onChange={(e) => people.update(idx, { role: e.target.value || undefined })}
+                      />
+                    </Field>
+                  </div>
+                ))}
+                <AddButton label="Add user group" onClick={() => patch({ users: [...users, { name: '', access: 'operates' }] })} />
               </Section>
 
               {/* SCREENS */}
@@ -1505,22 +1584,42 @@ export default function Admin() {
               </Section>
 
               {/* ROADMAP */}
-              <Section id="roadmap" {...sp("roadmap")} title="Roadmap" count={roadmap.length} hint="Order here is the order shown">
-                {!roadmap.length && <Empty>No milestones yet.</Empty>}
+              <Section id="roadmap" {...sp("roadmap")} title="Roadmap" count={roadmap.length} hint="Grouped by stage on the site. Order within a stage is the order shown">
+                {!roadmap.length && <Empty>No milestones yet. Add shipped work, what is in progress, and ideas for later.</Empty>}
                 {roadmap.map((r, idx) => (
-                  <div className="adm-subcard compact" data-row="roadmap" key={idx}>
-                    <span className="adm-idx">{idx + 1}</span>
-                    <Field label="Milestone">
-                      <input value={r.label} onChange={(e) => steps.update(idx, { label: e.target.value })} />
-                    </Field>
+                  <div className="adm-subcard" data-row="roadmap" key={idx}>
+                    <div className="adm-sub-head">
+                      <span className="adm-idx">{idx + 1}</span>
+                      <span className="adm-sub-title">{r.label || 'Untitled milestone'}</span>
+                      <RowTools index={idx} count={roadmap.length} label="milestone" onMove={(d) => steps.move(idx, d)} onRemove={() => steps.remove(idx)} />
+                    </div>
+                    <div className="adm-row2">
+                      <Field label="Milestone">
+                        <input value={r.label} onChange={(e) => steps.update(idx, { label: e.target.value })} />
+                      </Field>
+                      <Field label="Target (optional)" meta="free text">
+                        <input
+                          placeholder="e.g. Q1 2027"
+                          value={r.eta ?? ''}
+                          onChange={(e) => steps.update(idx, { eta: e.target.value || undefined })}
+                        />
+                      </Field>
+                    </div>
                     <div className="adm-field">
                       <span className="adm-label">Stage</span>
                       <Segmented label="Stage" value={r.state} options={roadmapOptions} onChange={(state) => steps.update(idx, { state })} />
                     </div>
-                    <RowTools index={idx} count={roadmap.length} label="milestone" onMove={(d) => steps.move(idx, d)} onRemove={() => steps.remove(idx)} />
+                    <Field label="Note (optional)">
+                      <input
+                        placeholder="Why it matters, in one line"
+                        value={r.note ?? ''}
+                        onChange={(e) => steps.update(idx, { note: e.target.value || undefined })}
+                      />
+                    </Field>
                   </div>
                 ))}
                 <AddButton label="Add milestone" onClick={() => patch({ roadmap: [...roadmap, { label: 'New milestone', state: 'next' }] })} />
+                <AddButton label="Add idea" onClick={() => patch({ roadmap: [...roadmap, { label: 'New idea', state: 'idea' }] })} />
               </Section>
 
               {/* STACK */}

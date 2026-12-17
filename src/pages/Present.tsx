@@ -13,6 +13,7 @@ import StatusBadge from '../components/StatusBadge';
 import { BrowserFrame } from '../components/Shot';
 import LiveEmbed from '../components/LiveEmbed';
 import AudienceGrid from '../components/Audience';
+import ScreenExplorer from '../components/ScreenExplorer';
 import { TechTiles } from '../components/StackPanel';
 import { IdeasStrip, RoadmapLanes, RoadmapSummary } from '../components/Roadmap';
 import { ArrowLeft, ArrowRight, Close, Expand, Grid } from '../components/Icons';
@@ -366,6 +367,20 @@ function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {
         </section>
       );
     }
+    case 'gallery':
+      return (
+        <section className="slide slide-gallery">
+          <span className="eyebrow" data-s>
+            {slide.project.shortName} · Gallery
+          </span>
+          <h2>
+            <Chars text="Every screen" />
+          </h2>
+          <div data-s>
+            <ScreenExplorer project={slide.project} variant="slide" />
+          </div>
+        </section>
+      );
     case 'metrics':
       return (
         <section className="slide">

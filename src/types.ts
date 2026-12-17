@@ -19,6 +19,10 @@ export interface Screen {
   src: string;
   title: string;
   caption?: string;
+  /** group label used by the gallery filter, e.g. "Dashboard", "Reports" (optional, older rows don't have it) */
+  tag?: string;
+  /** true => shown in the pinned scroll highlights (max 5 per system; optional) */
+  featured?: boolean;
 }
 
 export interface LiveLink {

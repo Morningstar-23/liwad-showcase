@@ -1,5 +1,6 @@
 import type { Project, Screen, SystemUser } from '../types';
 import { isShown } from './sections';
+import { hasExplorer, highlightsOf } from './gallery';
 import { hasPlans, roadmapIdeas, roadmapLanes, roadmapParts, roadmapShipped, sliceLanes, type Lane } from './roadmap';
 
 export type Slide =
@@ -9,6 +10,7 @@ export type Slide =
   | { kind: 'users'; project: Project; items: SystemUser[]; part: number; parts: number }
   | { kind: 'features'; project: Project; items: Project['features']; part: number; parts: number }
   | { kind: 'screen'; project: Project; screen: Screen; n: number; of: number }
+  | { kind: 'gallery'; project: Project }
   | { kind: 'metrics'; project: Project }
   | { kind: 'live'; project: Project }
   | { kind: 'stack'; project: Project }
@@ -36,6 +38,8 @@ export const slideTitle = (s: Slide): string => {
       return `${s.project.shortName} · Capabilities${s.parts > 1 ? ` ${s.part}/${s.parts}` : ''}`;
     case 'screen':
       return `${s.project.shortName} · ${s.screen.title}`;
+    case 'gallery':
+      return `${s.project.shortName} · All screens`;
     case 'metrics':
       return `${s.project.shortName} · By the numbers`;
     case 'live':
@@ -79,8 +83,12 @@ function projectSlides(p: Project, index: number, total: number): Slide[] {
       out.push({ kind: 'features', project: p, items: p.features.slice(i * per, (i + 1) * per), part: i + 1, parts });
     }
   }
+  // screens: the highlights get a slide each (max 5); everything else lives on one browsable gallery slide
   if (isShown(p, 'screens')) {
-    p.screens.forEach((screen, i) => out.push({ kind: 'screen', project: p, screen, n: i + 1, of: p.screens.length }));
+    highlightsOf(p).forEach(({ screen, index }) =>
+      out.push({ kind: 'screen', project: p, screen, n: index + 1, of: p.screens.length }),
+    );
+    if (hasExplorer(p)) out.push({ kind: 'gallery', project: p });
   }
   if (isShown(p, 'metrics')) out.push({ kind: 'metrics', project: p });
   if (isShown(p, 'live')) out.push({ kind: 'live', project: p });

@@ -12,6 +12,7 @@ import {
 import { Link } from 'react-router-dom';
 import type { Feature, LiveLink, Metric, Project, RoadmapItem, Screen, SectionKey, SiteConfig, Status, SystemUser, UserAccess } from '../types';
 import { SECTIONS, sectionHasContent } from '../lib/sections';
+import { MAX_HIGHLIGHTS, tagsOf } from '../lib/gallery';
 import { statusMeta, statusOrder, projects as localProjects } from '../data';
 import { site as localSite } from '../data/site';
 import {
@@ -31,6 +32,7 @@ import { assetUrl } from '../lib/format';
 import { useShowcase } from '../context/ShowcaseContext';
 import { sceneState } from '../lib/scene';
 import { getLenis } from '../lib/smooth';
+import { gsap } from '../lib/gsap';
 import { Logo } from '../components/Icons';
 import PillTrack from '../components/PillTrack';
 import { enter, leave, rowIn, rowOut, rowsSwap } from '../lib/motion';
@@ -361,13 +363,33 @@ function RowTools({
 }) {
   return (
     <div className="adm-tools">
-      <button type="button" className="adm-ico" title={`Move ${label} up`} aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => onMove(-1)}>
+      <button
+        type="button"
+        className="adm-ico"
+        title={`Move ${label} up`}
+        aria-label={`Move ${label} up`}
+        disabled={index === 0}
+        onClick={() => onMove(-1)}
+      >
         <Ico name="up" />
       </button>
-      <button type="button" className="adm-ico" title={`Move ${label} down`} aria-label={`Move ${label} down`} disabled={index === count - 1} onClick={() => onMove(1)}>
+      <button
+        type="button"
+        className="adm-ico"
+        title={`Move ${label} down`}
+        aria-label={`Move ${label} down`}
+        disabled={index === count - 1}
+        onClick={() => onMove(1)}
+      >
         <Ico name="down" />
       </button>
-      <button type="button" className="adm-ico danger" title={`Remove ${label}`} aria-label={`Remove ${label}`} onClick={onRemove}>
+      <button
+        type="button"
+        className="adm-ico danger"
+        title={`Remove ${label}`}
+        aria-label={`Remove ${label}`}
+        onClick={onRemove}
+      >
         <Ico name="trash" />
       </button>
     </div>
@@ -522,7 +544,7 @@ export default function Admin() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
-  // Authentication states (Identifier = username or email)
+  // Allow login with either username or email
   const [identifier, setIdentifier] = useState('');
   const [setupUsername, setSetupUsername] = useState('');
   const [setupEmail, setSetupEmail] = useState('');
@@ -665,9 +687,15 @@ export default function Admin() {
     }
   }, [collapsed]);
 
-  /* Tab switch animation: instant pill slide + smooth content enter */
+  /* Tab crossfade with no flicker: kills previous tweens instantly and enters cleanly */
   useLayoutEffect(() => {
-    enter(stage.current, { y: 14 });
+    if (!stage.current || !user) return;
+    gsap.killTweensOf(stage.current);
+    gsap.fromTo(
+      stage.current,
+      { opacity: 0, y: 10 },
+      { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform,opacity' }
+    );
   }, [tab, Boolean(user)]);
 
   useLayoutEffect(() => {
@@ -740,7 +768,7 @@ export default function Admin() {
     });
   };
 
-  /* Immediate state update gives the PillTrack an instant, silky transition */
+  /* Immediate state swap allows the pill to glide instantly without delay or flicker */
   const switchTab = (next: 'systems' | 'site') => {
     if (next === tab) return;
     setTab(next);
@@ -948,6 +976,7 @@ export default function Admin() {
             <>
               <Field label="Username">
                 <input
+                  type="text"
                   required
                   placeholder="e.g. admin"
                   autoComplete="username"
@@ -957,7 +986,7 @@ export default function Admin() {
               </Field>
               <Field label="Email (optional)" hint="Used for recovery or reference">
                 <input
-                  type="email"
+                  type="text"
                   placeholder="admin@limaywaterdistrict.gov.ph"
                   autoComplete="email"
                   value={setupEmail}
@@ -968,6 +997,7 @@ export default function Admin() {
           ) : (
             <Field label="Username or Email">
               <input
+                type="text"
                 required
                 placeholder="Username or email"
                 autoComplete="username"
@@ -1472,7 +1502,7 @@ export default function Admin() {
                 <AddButton label="Add user group" onClick={() => patch({ users: [...users, { name: '', access: 'operates' }] })} />
               </Section>
 
-              <Section id="screens" {...sp("screens")} title="Screenshots" count={draft.screens.length} hint="Shown in the gallery and as deck slides">
+              <Section id="screens" {...sp("screens")} title="Screenshots" count={draft.screens.length} hint="Highlight up to 5 for the scroll; tag the rest for the gallery">
                 {draft.screens.map((sc, idx) => (
                   <div className="adm-subcard" data-row="screens" key={idx}>
                     <div className="adm-sub-head">
@@ -1494,10 +1524,38 @@ export default function Admin() {
                         <Field label="Caption">
                           <input value={sc.caption ?? ''} onChange={(e) => screens.update(idx, { caption: e.target.value || undefined })} />
                         </Field>
+                        <div className="adm-row2 adm-align-end">
+                          <Field label="Tag (optional)" hint="Groups screens in the gallery filter, e.g. Dashboard, Reports">
+                            <input
+                              list="screen-tags"
+                              placeholder="e.g. Dashboard"
+                              value={sc.tag ?? ''}
+                              onChange={(e) => screens.update(idx, { tag: e.target.value || undefined })}
+                            />
+                          </Field>
+                          <label className="adm-check">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(sc.featured)}
+                              onChange={(e) => screens.update(idx, { featured: e.target.checked || undefined })}
+                            />
+                            <span>Highlight in the scroll (max {MAX_HIGHLIGHTS})</span>
+                          </label>
+                        </div>
                       </div>
                     </div>
                   </div>
                 ))}
+                <datalist id="screen-tags">
+                  {tagsOf(draft).map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+                {draft.screens.filter((x) => x.featured).length > MAX_HIGHLIGHTS && (
+                  <small className="adm-err">
+                    More than {MAX_HIGHLIGHTS} screens are highlighted. Only the first {MAX_HIGHLIGHTS} show in the scroll; the rest stay in the gallery.
+                  </small>
+                )}
                 <DropZone uploading={uploading} onFiles={(f) => void handleUploadScreens(f)} />
               </Section>
 

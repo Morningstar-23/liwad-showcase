@@ -748,3 +748,34 @@ body.presenting { overflow: hidden; }
   .ideas-track ul[aria-hidden] { display: none; }
   .ideas-rows { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
 }
+/* ---------- hero: fixed-size caption (no shift between systems) ---------- */
+.hero .hs-cap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; width: 100%; }
+.hero .hs-info { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.hero .hs-name { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; width: 100%; height: 34px; min-width: 0; }
+.hero .hs-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 34px; }
+.hero .hs-name .badge { flex: none; }
+/* always two lines tall, whether the tagline needs one or two */
+.hero .hs-tag { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.45; height: 2.9em; }
+.hero .hs-ctrl { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+@media (max-width: 560px) {
+  .hero .hs-cap { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- hero: fit the screen, keep "Scroll" clear of the stats ---------- */
+.hero { padding-bottom: 96px; }
+@media (min-width: 961px) {
+  .hero { padding-top: 96px; padding-bottom: 80px; }
+  .hero .hero-copy h1 { font-size: clamp(40px, min(6.4vw, 9vh), 112px); }
+  .hero .hero-copy h1.display { margin-top: 1.6vh !important; }
+  .hero .lead { margin: 2.2vh 0 3vh; }
+  .hero .hero-stats { margin-top: 3.5vh; }
+  .hero .hero-stats > div { padding-top: 14px; }
+  .hero .stat-num { font-size: clamp(28px, 4.6vh, 52px); }
+  .hero .scroll-hint { bottom: 16px; }
+  .hero .scroll-hint span { height: 28px; }
+}
+/* very short or narrow screens: no room for the hint */
+@media (max-height: 680px), (max-width: 960px) {
+  .hero { padding-bottom: 48px; }
+  .hero .scroll-hint { display: none; }
+}

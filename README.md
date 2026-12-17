@@ -299,15 +299,21 @@ liwad-showcase
 │  ├─ App.tsx
 │  ├─ components
 │  │  ├─ Audience.tsx
+│  │  ├─ CardSwap.css
+│  │  ├─ CardSwap.d.ts
+│  │  ├─ CardSwap.jsx
 │  │  ├─ Chars.tsx
 │  │  ├─ Counter.tsx
+│  │  ├─ HeroSwap.tsx
 │  │  ├─ Icons.tsx
+│  │  ├─ Lightbox.tsx
 │  │  ├─ LiveEmbed.tsx
 │  │  ├─ Nav.tsx
 │  │  ├─ PillTrack.tsx
 │  │  ├─ ProjectCard.tsx
 │  │  ├─ Roadmap.tsx
 │  │  ├─ Scene3D.tsx
+│  │  ├─ ScreenExplorer.tsx
 │  │  ├─ Shot.tsx
 │  │  ├─ StackPanel.tsx
 │  │  └─ StatusBadge.tsx
@@ -325,6 +331,7 @@ liwad-showcase
 │  ├─ lib
 │  │  ├─ deck.ts
 │  │  ├─ format.ts
+│  │  ├─ gallery.ts
 │  │  ├─ gsap.ts
 │  │  ├─ liveMetrics.ts
 │  │  ├─ motion.ts
@@ -343,6 +350,7 @@ liwad-showcase
 │  │  ├─ ProjectPage.tsx
 │  │  └─ Systems.tsx
 │  ├─ styles
+│  │  ├─ gallery.css
 │  │  └─ global.css
 │  └─ types.ts
 ├─ tsconfig.json

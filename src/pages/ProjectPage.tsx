@@ -17,6 +17,10 @@ import { isShown } from '../lib/sections';
 import type { Project, SectionKey } from '../types';
 import { ConnectedNet, TechTiles } from '../components/StackPanel';
 import { ArrowRight, External, Play } from '../components/Icons';
+import ScreenExplorer from '../components/ScreenExplorer';
+import { useLightbox } from '../components/Lightbox';
+import { hasExplorer, highlightsOf } from '../lib/gallery';
+import { getLenis } from '../lib/smooth';
 
 export default function ProjectPage() {
   const { slug } = useParams();
@@ -37,6 +41,18 @@ function Inner({ slug }: { slug: string }) {
   const users = p.users ?? [];
   const show = (k: SectionKey) => isShown(p, k);
   const roadmap = p.roadmap ?? [];
+  const highlights = highlightsOf(p);
+  const explorer = hasExplorer(p);
+  const [openViewer, viewer] = useLightbox(p);
+
+  /** scroll down to the full gallery (works with Lenis smooth scrolling and without it) */
+  const browseAll = () => {
+    const target = root.current?.querySelector<HTMLElement>('#explore');
+    if (!target) return;
+    const lenis = getLenis();
+    if (lenis) lenis.scrollTo(target, { offset: -70, duration: 1.4 });
+    else target.scrollIntoView({ behavior: 'smooth' });
+  };
 
   useEffect(() => {
     sceneState.accent = p.accent;
@@ -177,7 +193,7 @@ function Inner({ slug }: { slug: string }) {
             </div>
           </div>
           <div className="tilt">
-            <BrowserFrame src={p.screens[0]?.src} alt={p.name} url={liveUrl?.url} />
+            <BrowserFrame src={highlights[0]?.screen.src ?? p.screens[0]?.src} alt={p.name} url={liveUrl?.url} />
           </div>
         </div>
       </section>
@@ -266,33 +282,56 @@ function Inner({ slug }: { slug: string }) {
                 <Chars text="See it in action" />
               </h2>
             </div>
-            <span className="mono" style={{ color: 'var(--faint)', fontSize: 12 }}>
-              {p.screens.length > 1 ? 'SCROLL →' : ''}
-            </span>
+            <div className="gallery-head-r">
+              {explorer && (
+                <button type="button" className="gallery-more" onClick={browseAll}>
+                  Browse all <b>{p.screens.length}</b> screens ↓
+                </button>
+              )}
+              <span className="mono" style={{ color: 'var(--faint)', fontSize: 12 }}>
+                {highlights.length > 1 ? 'SCROLL →' : ''}
+              </span>
+            </div>
           </div>
           <div className="gallery-track">
-            {p.screens.map((s, i) => (
-              <figure className="gslide" key={s.src} style={{ margin: 0 }}>
-                <BrowserFrame src={s.src} alt={s.title} url={p.live?.[Math.min(i, (p.live?.length ?? 1) - 1)]?.url} />
+            {highlights.map(({ screen: s, index: k }, i) => (
+              <figure
+                className="gslide"
+                key={`${s.src}-${k}`}
+                style={{ margin: 0 }}
+                role="button"
+                tabIndex={0}
+                aria-label={`Open ${s.title} full size`}
+                onClick={() => openViewer(p.screens.map((_, n) => n), k)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openViewer(p.screens.map((_, n) => n), k);
+                  }
+                }}
+              >
+                <BrowserFrame src={s.src} alt={s.title} url={p.live?.[Math.min(k, (p.live?.length ?? 1) - 1)]?.url} />
                 <figcaption>
                   <div>
                     <b>{s.title}</b>
                     {s.caption}
                   </div>
                   <span className="mono">
-                    {pad(i + 1)}/{pad(p.screens.length)}
+                    {pad(i + 1)}/{pad(highlights.length)}
                   </span>
                 </figcaption>
               </figure>
             ))}
           </div>
-          {p.screens.length > 1 && (
+          {highlights.length > 1 && (
             <div className="gallery-bar">
               <i />
             </div>
           )}
         </section>
       )}
+
+      {show('screens') && explorer && <ScreenExplorer project={p} onOpen={openViewer} />}
 
      {show('live') && p.live && (
         <section className="section">
@@ -355,6 +394,7 @@ function Inner({ slug }: { slug: string }) {
           </div>
         </Link>
       </section>
+      {viewer}
     </div>
   );
 }

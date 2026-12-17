@@ -7,6 +7,7 @@ import { sceneState } from '../lib/scene';
 import Chars from '../components/Chars';
 import Counter from '../components/Counter';
 import ProjectCard from '../components/ProjectCard';
+import HeroSwap from '../components/HeroSwap';
 import { ArrowRight, Play } from '../components/Icons';
 
 export default function Home() {
@@ -32,6 +33,7 @@ export default function Home() {
       tl.from('.hero .lead', { opacity: 0, y: 24, duration: 1, ease: 'power3.out' }, 0.7);
       tl.from('.hero-actions > *', { opacity: 0, y: 20, stagger: 0.1, duration: 0.8, ease: 'power3.out' }, 0.9);
       tl.from('.hero-stats > div', { opacity: 0, y: 24, stagger: 0.08, duration: 0.8, ease: 'power3.out' }, 1.0);
+      tl.from('.hero-swap', { opacity: 0, x: 70, duration: 1.3, ease: 'power3.out' }, 0.5);
 
       gsap.to('.hero-inner', {
         yPercent: -14,
@@ -54,7 +56,8 @@ export default function Home() {
   return (
     <div ref={root}>
       <section className="hero">
-        <div className="wrap hero-inner">
+        <div className="wrap hero-inner hero-split">
+          <div className="hero-copy">
           <span className="eyebrow">
             {site.org} · {site.title}
           </span>
@@ -100,6 +103,8 @@ export default function Home() {
               <div className="stat-label">Modules shipped</div>
             </div>
           </div>
+          </div>
+          <HeroSwap projects={projects} />
         </div>
         <div className="scroll-hint">
           <span /> Scroll

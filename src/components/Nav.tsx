@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Link, NavLink, matchPath, useLocation } from 'react-router-dom';
 import { Logo } from './Icons';
 import PillTrack from './PillTrack';
 import { useShowcase } from '../context/ShowcaseContext';
@@ -7,10 +7,17 @@ import { gsap } from '../lib/gsap';
 import { prefersReduced } from '../lib/motion';
 
 export default function Nav({ hidden = false }: { hidden?: boolean }) {
-  const { site } = useShowcase();
+  const { site, getProject } = useShowcase();
+  const { pathname } = useLocation();
   const root = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+
+  /* the progress line follows the selected system's accent on /systems/:slug,
+     and is not shown at all in the admin editor */
+  const isAdmin = pathname.startsWith('/admin');
+  const slug = matchPath('/systems/:slug', pathname)?.params.slug;
+  const accent = slug ? getProject(slug)?.accent : undefined;
 
   /* slide the bar in once on first load */
   useEffect(() => {
@@ -41,7 +48,7 @@ export default function Nav({ hidden = false }: { hidden?: boolean }) {
       window.removeEventListener('scroll', on);
       window.removeEventListener('resize', on);
     };
-  }, []);
+  }, [pathname, isAdmin]);
 
   return (
     <header ref={root} className={`nav ${scrolled ? 'scrolled' : ''} ${hidden ? 'nav-hidden' : ''}`} aria-hidden={hidden || undefined}>
@@ -65,7 +72,13 @@ export default function Nav({ hidden = false }: { hidden?: boolean }) {
           Present
         </Link>
       </nav>
-      <div className="progress" ref={bar} />
+      {!isAdmin && (
+        <div
+          className="progress"
+          ref={bar}
+          style={accent ? ({ '--accent': accent } as CSSProperties) : undefined}
+        />
+      )}
     </header>
   );
 }

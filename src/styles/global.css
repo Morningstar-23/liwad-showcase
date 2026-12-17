@@ -779,3 +779,20 @@ body.presenting { overflow: hidden; }
   .hero { padding-bottom: 48px; }
   .hero .scroll-hint { display: none; }
 }
+
+/* ---------- presenter: slide preview on tick hover ---------- */
+.ticks i { overflow: visible; }
+.ticks i::after { content: ''; position: absolute; inset: -14px -2px; }
+.ticks i:hover { background: var(--text); }
+.peek { position: absolute; bottom: calc(100% - 6px); z-index: 20; pointer-events: none; overflow: hidden; border: 1px solid var(--line-2); border-radius: 14px; background: var(--bg); box-shadow: 0 24px 60px -18px #000, 0 0 30px -16px var(--accent); animation: peek-in 0.22s var(--ease) both; }
+.peek-view { position: relative; overflow: hidden; }
+.peek-canvas { position: relative; transform-origin: top left; font-family: var(--sans); font-size: 16px; letter-spacing: normal; color: var(--text); }
+.peek .rm .rm-item { opacity: 1; animation: none; }
+.peek .rm .rm-line { transform: none; animation: none; }
+.peek-wall { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 4vh; }
+.peek-wall img { width: 100%; aspect-ratio: 1920 / 877; object-fit: cover; object-position: top left; border-radius: 10px; }
+.peek-label { display: flex; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); }
+.peek-label b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+@keyframes peek-in {
+  from { opacity: 0; transform: translateY(8px); }
+}

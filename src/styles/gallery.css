@@ -138,3 +138,11 @@
   .hero-split { grid-template-columns: 1fr; }
   .hs-stage { height: 340px; }
 }
+
+/* ---------- section nav on a system page ---------- */
+.secnav { position: fixed; left: 50%; bottom: 18px; z-index: 35; display: flex; gap: 2px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; padding: 5px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(8, 11, 17, 0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); opacity: 0; visibility: hidden; transform: translate(-50%, 16px); transition: opacity 0.3s, transform 0.45s var(--ease), visibility 0.3s; }
+.secnav.in { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.secnav button { position: relative; flex: none; border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 8px 14px; border-radius: 999px; transition: color 0.3s; }
+.secnav button:hover { color: var(--text); }
+.secnav button[aria-current='true'] { color: #04070b; font-weight: 600; }
+.secnav-pill { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; border-radius: 999px; background: var(--accent); transition: transform 0.45s var(--ease), width 0.45s var(--ease); }

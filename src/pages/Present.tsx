@@ -6,7 +6,7 @@ import { buildDeck, shippedOf, slideAccent, slideProject, slideTitle, type Slide
 import { gsap } from '../lib/gsap';
 import { getLenis } from '../lib/smooth';
 import { sceneState } from '../lib/scene';
-import { pad } from '../lib/format';
+import { assetUrl, pad } from '../lib/format';
 import Chars from '../components/Chars';
 import Counter from '../components/Counter';
 import StatusBadge from '../components/StatusBadge';
@@ -33,6 +33,8 @@ export default function Present() {
   const busy = useRef(false);
   const dirRef = useRef(1);
   const slide = deck[i];
+  /** tick under the mouse: which slide, and where to put its preview */
+  const [peek, setPeek] = useState<{ k: number; x: number } | null>(null);
 
   useEffect(() => {
     document.body.classList.add('presenting');
@@ -228,9 +230,29 @@ export default function Present() {
       </div>
 
       <div className="deck-bottom">
+        {peek && deck[peek.k] && (
+          <Peek
+            key={peek.k}
+            slide={deck[peek.k]}
+            site={site}
+            n={peek.k + 1}
+            x={peek.x}
+            height={stage.current?.clientHeight ?? window.innerHeight}
+          />
+        )}
         <div className="ticks">
           {deck.map((_, k) => (
-            <i key={k} className={k < i ? 'done' : k === i ? 'now' : ''} onClick={() => go(k)} />
+            <i
+              key={k}
+              className={k < i ? 'done' : k === i ? 'now' : ''}
+              onClick={() => go(k)}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== 'mouse') return;
+                const r = e.currentTarget.getBoundingClientRect();
+                setPeek({ k, x: r.left + r.width / 2 });
+              }}
+              onPointerLeave={() => setPeek(null)}
+            />
           ))}
         </div>
         <span className="hint">← → navigate · F fullscreen · O overview · Esc exit</span>
@@ -248,6 +270,47 @@ export default function Present() {
       </div>
     </div>
   );
+}
+
+const PEEK_WIDTH = 340;
+
+/** A real slide drawn at full size, then scaled down into a card above the hovered tick. */
+function Peek({ slide, site, n, x, height }: { slide: Slide; site: SiteConfig; n: number; x: number; height: number }) {
+  const scale = PEEK_WIDTH / window.innerWidth;
+  const left = Math.min(Math.max(12, x - PEEK_WIDTH / 2), window.innerWidth - PEEK_WIDTH - 12);
+  return (
+    <div className="peek" style={{ left, width: PEEK_WIDTH, ['--accent' as string]: slideAccent(slide, '#38bdf8') }} aria-hidden="true">
+      <div className="peek-view" style={{ height: height * scale }}>
+        <div className="peek-canvas" style={{ width: window.innerWidth, height, transform: `scale(${scale})` }}>
+          <PeekSlide slide={slide} site={site} />
+        </div>
+      </div>
+      <div className="peek-label">
+        <span>{pad(n)}</span>
+        <b>{slideTitle(slide)}</b>
+      </div>
+    </div>
+  );
+}
+
+/** Same as the real slide, except the two heavy ones: no live iframe, and a plain thumbnail wall for the gallery. */
+function PeekSlide({ slide, site }: { slide: Slide; site: SiteConfig }) {
+  if (slide.kind === 'live' || slide.kind === 'gallery') {
+    return (
+      <section className="slide">
+        <span className="eyebrow">{slide.project.shortName}</span>
+        <h2 className="big">{slide.kind === 'live' ? 'Live demo' : 'Every screen'}</h2>
+        {slide.kind === 'gallery' && (
+          <div className="peek-wall">
+            {slide.project.screens.slice(0, 8).map((sc, k) => (
+              <img key={k} src={assetUrl(sc.src)} alt="" />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+  return <SlideView slide={slide} site={site} />;
 }
 
 function SlideView({ slide, site }: { slide: Slide; site: SiteConfig }) {

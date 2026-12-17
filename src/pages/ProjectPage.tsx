@@ -21,6 +21,7 @@ import ScreenExplorer from '../components/ScreenExplorer';
 import { useLightbox } from '../components/Lightbox';
 import { hasExplorer, highlightsOf } from '../lib/gallery';
 import { getLenis } from '../lib/smooth';
+import SectionNav from '../components/SectionNav';
 
 export default function ProjectPage() {
   const { slug } = useParams();
@@ -155,7 +156,7 @@ function Inner({ slug }: { slug: string }) {
 
   return (
     <div ref={root} style={{ ['--accent' as string]: p.accent }}>
-      <section className="wrap p-hero">
+      <section className="wrap p-hero" data-nav="Intro">
         <div className="p-hero-row">
           <div>
             <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -221,7 +222,7 @@ function Inner({ slug }: { slug: string }) {
       )}
 
       {show('overview') && (
-      <section className="section">
+      <section data-nav="Overview" className="section">
         <div className="wrap">
           <span className="eyebrow">Overview</span>
           <h2 className="h2" style={{ marginBottom: 40 }}>
@@ -242,7 +243,7 @@ function Inner({ slug }: { slug: string }) {
       )}
 
       {show('users') && (
-        <section className="section" style={{ paddingTop: 0 }}>
+        <section data-nav="Users" className="section" style={{ paddingTop: 0 }}>
           <div className="wrap">
             <span className="eyebrow">Users</span>
             <h2 className="h2" style={{ marginBottom: 40 }}>
@@ -254,7 +255,7 @@ function Inner({ slug }: { slug: string }) {
       )}
 
       {show('features') && (
-      <section className="section" style={{ paddingTop: 0 }}>
+      <section data-nav="Features" className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
           <span className="eyebrow">Capabilities</span>
           <h2 className="h2" style={{ marginBottom: 40 }}>
@@ -274,7 +275,7 @@ function Inner({ slug }: { slug: string }) {
       )}
 
       {show('screens') && (
-        <section className="gallery">
+        <section data-nav="Screens" className="gallery">
           <div className="gallery-head">
             <div>
               <span className="eyebrow">Screens</span>
@@ -334,7 +335,7 @@ function Inner({ slug }: { slug: string }) {
       {show('screens') && explorer && <ScreenExplorer project={p} onOpen={openViewer} />}
 
      {show('live') && p.live && (
-        <section className="section">
+        <section data-nav="Live" className="section">
           <div className="wrap">
             <span className="eyebrow">Live view</span>
             <h2 className="h2" style={{ marginBottom: 40 }}>
@@ -348,7 +349,7 @@ function Inner({ slug }: { slug: string }) {
       )}
 
       {show('stack') && (p.tech.length > 0 || related.length > 0) && (
-      <section className="section" style={{ paddingTop: 0 }}>
+      <section data-nav="Stack" className="section" style={{ paddingTop: 0 }}>
         <div className="wrap">
           <div className={`panel stack-panel ${p.tech.length > 0 && related.length > 0 ? '' : 'solo'}`} data-reveal>
             {p.tech.length > 0 && (
@@ -369,7 +370,7 @@ function Inner({ slug }: { slug: string }) {
       )}
 
       {show('roadmap') && (
-        <section className="section" style={{ paddingTop: 0 }}>
+        <section data-nav="Roadmap" className="section" style={{ paddingTop: 0 }}>
           <div className="wrap">
             <div className="rm-top">
               <div>
@@ -394,6 +395,7 @@ function Inner({ slug }: { slug: string }) {
           </div>
         </Link>
       </section>
+      <SectionNav root={root} />
       {viewer}
     </div>
   );

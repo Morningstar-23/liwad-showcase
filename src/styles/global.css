@@ -283,8 +283,8 @@ body.presenting { overflow: hidden; }
 .adm-seg button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 7px 14px; transition: background 0.2s, color 0.2s; }
 .adm-seg button:hover { color: var(--text); }
 .adm-seg.solid { border-radius: 999px; }
-.adm-seg.solid button { border-radius: 999px; }
-.adm-seg.solid button.on { color: #04070b; font-weight: 600; }
+.adm-seg.solid button { border-radius: 999px; font-weight: 500; transition: color 0.22s var(--ease); }
+.adm-seg.solid button.on { color: #04070b; font-weight: 500; }
 .adm-seg.field { display: flex; flex-wrap: wrap; border-radius: 12px; }
 .adm-seg.field button { border-radius: 9px; }
 .adm-seg.field button.on { color: var(--text); }
@@ -506,7 +506,21 @@ body.presenting { overflow: hidden; }
 /* --- PillTrack: a highlight that glides to the active child, plus a softer one that follows the cursor --- */
 .pt { position: relative; }
 .pt > :not(.pt-pill) { position: relative; z-index: 1; }
-.pt-pill { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; z-index: 0; pointer-events: none; will-change: transform, width, height; }
+.pt-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, width, height;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+              width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.2s ease;
+}
 
 /* public nav */
 .nav-pills { display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 255, 255, 0.025); }

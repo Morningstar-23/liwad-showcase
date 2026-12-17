@@ -2,14 +2,14 @@ import type { Project, SiteConfig } from '../types';
 
 const TOKEN_KEY = 'liwad_showcase_token';
 
+const rawBase = import.meta.env.BASE_URL.replace(/\/+$/, '');
 export const API_BASE =
   (import.meta.env.VITE_SHOWCASE_API_URL as string | undefined)?.replace(/\/+$/, '') ||
-  (import.meta.env.DEV
-    ? 'http://showcase.limaywaterdistrict.gov.ph/api'
-    : `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/api`);
+  (rawBase ? `${rawBase}/api` : '/api');
 
 export interface ShowcaseUser {
   id: number;
+  username?: string;
   email: string;
   role: string;
 }
@@ -38,7 +38,7 @@ export function clearAuthToken() {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 12000): Promise<T> {
   const token = getAuthToken();
   const headers = new Headers(init.headers);
   if (token && !headers.has('Authorization')) {
@@ -78,8 +78,8 @@ export async function apiFetchPublicData(): Promise<{
 }> {
   try {
     const [pRes, sRes] = await Promise.all([
-      request<{ projects?: Project[] }>('/projects', {}, 5000),
-      request<{ site?: SiteConfig | null }>('/site-settings', {}, 5000),
+      request<{ projects?: Project[] }>('/projects', {}, 6000),
+      request<{ site?: SiteConfig | null }>('/site-settings', {}, 6000),
     ]);
     return {
       ok: true,
@@ -106,19 +106,34 @@ export async function apiGetMe(): Promise<ShowcaseUser | null> {
   }
 }
 
-export async function apiSetupAdmin(email: string, password: string): Promise<ShowcaseUser> {
+export async function apiSetupAdmin(params: {
+  username?: string;
+  email?: string;
+  password: string;
+}): Promise<ShowcaseUser> {
+  const identifier = params.username || params.email || 'admin';
   const res = await request<{ token: string; user: ShowcaseUser }>('/auth/setup', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      username: params.username ?? identifier,
+      email: params.email ?? (identifier.includes('@') ? identifier : `${identifier}@showcase.local`),
+      password: params.password,
+    }),
   });
   setAuthToken(res.token);
   return res.user;
 }
 
-export async function apiLogin(email: string, password: string): Promise<ShowcaseUser> {
+export async function apiLogin(identifier: string, password: string): Promise<ShowcaseUser> {
+  const clean = identifier.trim();
   const res = await request<{ token: string; user: ShowcaseUser }>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      identifier: clean,
+      username: clean,
+      email: clean,
+      password,
+    }),
   });
   setAuthToken(res.token);
   return res.user;

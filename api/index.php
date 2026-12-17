@@ -93,16 +93,28 @@ if ($method === 'GET' && $uri === '/auth/status') {
 }
 
 // ============================================================
-//  AUTHENTICATION ROUTES
+//  AUTHENTICATION ROUTES (Username or Email)
 // ============================================================
 
 if ($method === 'POST' && $uri === '/auth/setup') {
+    $username = trim((string)($body['username'] ?? ''));
     $email    = strtolower(trim((string)($body['email'] ?? '')));
     $password = (string)($body['password'] ?? '');
 
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        respond(400, ['error' => 'Please enter a valid email address.']);
+    if ($username === '' && $email === '') {
+        respond(400, ['error' => 'Username or email is required.']);
     }
+
+    // If only username is supplied, create a placeholder email so NOT NULL constraints pass
+    if ($email === '') {
+        $cleanUser = preg_replace('/[^a-z0-9._-]+/i', '', $username) ?: 'admin';
+        $email = strtolower($cleanUser) . '@showcase.local';
+    }
+
+    if ($username === '') {
+        $username = explode('@', $email)[0];
+    }
+
     if (strlen($password) < 8) {
         respond(400, ['error' => 'Password must be at least 8 characters long.']);
     }
@@ -119,18 +131,19 @@ if ($method === 'POST' && $uri === '/auth/setup') {
 
         $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
         $stmt = $pdo->prepare("
-            INSERT INTO showcase.users (email, password_hash, role)
-            VALUES (?, ?, 'Admin')
-            RETURNING id, email, role
+            INSERT INTO showcase.users (username, email, password_hash, role)
+            VALUES (?, ?, ?, 'Admin')
+            RETURNING id, username, email, role
         ");
-        $stmt->execute([$email, $hash]);
+        $stmt->execute([$username, $email, $hash]);
         $user = $stmt->fetch();
         $pdo->commit();
 
         $token = generateJWT([
-            'id'    => (int)$user['id'],
-            'email' => $user['email'],
-            'role'  => $user['role'],
+            'id'       => (int)$user['id'],
+            'username' => $user['username'],
+            'email'    => $user['email'],
+            'role'     => $user['role'],
         ]);
 
         respond(201, ['token' => $token, 'user' => $user]);
@@ -142,27 +155,33 @@ if ($method === 'POST' && $uri === '/auth/setup') {
 }
 
 if ($method === 'POST' && $uri === '/auth/login') {
-    $email    = strtolower(trim((string)($body['email'] ?? '')));
-    $password = (string)($body['password'] ?? '');
+    $identifier = trim((string)($body['identifier'] ?? $body['username'] ?? $body['email'] ?? ''));
+    $password   = (string)($body['password'] ?? '');
 
-    if ($email === '' || $password === '') {
-        respond(400, ['error' => 'Email and password are required.']);
+    if ($identifier === '' || $password === '') {
+        respond(400, ['error' => 'Username/email and password are required.']);
     }
 
     usleep(150000);
 
-    $stmt = db()->prepare("SELECT id, email, role, password_hash FROM showcase.users WHERE LOWER(email) = LOWER(?) LIMIT 1");
-    $stmt->execute([$email]);
+    $stmt = db()->prepare("
+        SELECT id, username, email, role, password_hash
+        FROM showcase.users
+        WHERE LOWER(email) = LOWER(?) OR LOWER(COALESCE(username, '')) = LOWER(?)
+        LIMIT 1
+    ");
+    $stmt->execute([$identifier, $identifier]);
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
-        respond(401, ['error' => 'Invalid email or password.']);
+        respond(401, ['error' => 'Invalid username or password.']);
     }
 
     $payload = [
-        'id'    => (int)$user['id'],
-        'email' => $user['email'],
-        'role'  => $user['role'],
+        'id'       => (int)$user['id'],
+        'username' => $user['username'] ?? $identifier,
+        'email'    => $user['email'],
+        'role'     => $user['role'],
     ];
     $token = generateJWT($payload, 28800);
 
@@ -173,9 +192,10 @@ if ($method === 'GET' && $uri === '/auth/me') {
     $user = requireAuth();
     respond(200, [
         'user' => [
-            'id'    => (int)$user['id'],
-            'email' => $user['email'],
-            'role'  => $user['role'],
+            'id'       => (int)$user['id'],
+            'username' => $user['username'] ?? '',
+            'email'    => $user['email'] ?? '',
+            'role'     => $user['role'],
         ],
     ]);
 }

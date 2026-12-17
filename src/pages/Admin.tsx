@@ -14,7 +14,6 @@ import type { Feature, LiveLink, Metric, Project, RoadmapItem, Screen, SectionKe
 import { SECTIONS, sectionHasContent } from '../lib/sections';
 import { statusMeta, statusOrder, projects as localProjects } from '../data';
 import { site as localSite } from '../data/site';
-import { supabase } from '../lib/supabase';
 import {
   apiAuthStatus,
   apiDeleteProject,
@@ -518,12 +517,15 @@ function ValueInput({ value, onChange }: { value: number | string; onChange: (v:
 /* ------------------------------------------------------------------ */
 
 export default function Admin() {
-  const { projects, site, dataSource, fromDatabase, refresh } = useShowcase();
+  const { projects, site, fromDatabase, refresh } = useShowcase();
   const [user, setUser] = useState<ShowcaseUser | null>(null);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
-  const [email, setEmail] = useState('');
+  // Authentication states (Identifier = username or email)
+  const [identifier, setIdentifier] = useState('');
+  const [setupUsername, setSetupUsername] = useState('');
+  const [setupEmail, setSetupEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMsg, setAuthMsg] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -663,6 +665,7 @@ export default function Admin() {
     }
   }, [collapsed]);
 
+  /* Tab switch animation: instant pill slide + smooth content enter */
   useLayoutEffect(() => {
     enter(stage.current, { y: 14 });
   }, [tab, Boolean(user)]);
@@ -737,9 +740,10 @@ export default function Admin() {
     });
   };
 
+  /* Immediate state update gives the PillTrack an instant, silky transition */
   const switchTab = (next: 'systems' | 'site') => {
     if (next === tab) return;
-    leave(stage.current, () => setTab(next), { y: -6 });
+    setTab(next);
   };
 
   /* ---------------- handlers (PostgreSQL API) ---------------- */
@@ -750,8 +754,12 @@ export default function Admin() {
     setSigningIn(true);
     try {
       const signedIn = needsSetup
-        ? await apiSetupAdmin(email, password)
-        : await apiLogin(email, password);
+        ? await apiSetupAdmin({
+            username: setupUsername.trim() || undefined,
+            email: setupEmail.trim() || undefined,
+            password,
+          })
+        : await apiLogin(identifier.trim(), password);
       setNeedsSetup(false);
       setUser(signedIn);
       setPassword('');
@@ -857,34 +865,6 @@ export default function Admin() {
     }
   };
 
-  const handleImportSupabase = async () => {
-    if (!supabase) return;
-    if (!window.confirm('Copy all systems & branding currently in Supabase into LIWAD PostgreSQL? Matching slugs will be updated.')) return;
-    setBusy(true);
-    try {
-      const [{ data: projRows, error: pErr }, { data: siteRow, error: sErr }] = await Promise.all([
-        supabase.from('projects').select('data').order('sort_order', { ascending: true }),
-        supabase.from('site_settings').select('data').eq('id', 'main').maybeSingle(),
-      ]);
-      if (pErr) throw new Error(pErr.message);
-      if (sErr) throw new Error(sErr.message);
-
-      const list = (projRows ?? []).map((r) => r.data as Project);
-      if (!list.length) {
-        notify('No projects found in Supabase to import.', 'err');
-        return;
-      }
-
-      await apiSeedData(list, (siteRow?.data as SiteConfig | undefined) ?? undefined);
-      await refresh();
-      notify(`Imported ${list.length} systems from Supabase into PostgreSQL.`);
-    } catch (err) {
-      notify(`Supabase import failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'err');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleSaveSite = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -960,12 +940,43 @@ export default function Admin() {
           <h1 className="h2 adm-title">{needsSetup ? 'Create admin account' : 'Admin sign in'}</h1>
           <p className="adm-login-sub">
             {needsSetup
-              ? 'First-time PostgreSQL setup — create the primary admin credentials.'
-              : 'Edit systems, statuses and screenshots.'}
+              ? 'First-time setup — create your administrator username & password.'
+              : 'Sign in with your username or email.'}
           </p>
-          <Field label="Email">
-            <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
+
+          {needsSetup ? (
+            <>
+              <Field label="Username">
+                <input
+                  required
+                  placeholder="e.g. admin"
+                  autoComplete="username"
+                  value={setupUsername}
+                  onChange={(e) => setSetupUsername(e.target.value)}
+                />
+              </Field>
+              <Field label="Email (optional)" hint="Used for recovery or reference">
+                <input
+                  type="email"
+                  placeholder="admin@limaywaterdistrict.gov.ph"
+                  autoComplete="email"
+                  value={setupEmail}
+                  onChange={(e) => setSetupEmail(e.target.value)}
+                />
+              </Field>
+            </>
+          ) : (
+            <Field label="Username or Email">
+              <input
+                required
+                placeholder="Username or email"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+              />
+            </Field>
+          )}
+
           <Field label="Password" hint={needsSetup ? 'At least 8 characters.' : undefined}>
             <input
               type="password"
@@ -976,6 +987,7 @@ export default function Admin() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
+
           {authMsg && (
             <p className="adm-err" role="alert">
               {authMsg}
@@ -1042,12 +1054,9 @@ export default function Admin() {
     if (dirty && !isNew && !window.confirm('You have unsaved changes. Leave without saving?')) e.preventDefault();
   };
 
-  const connLabel =
-    dataSource === 'postgres'
-      ? 'Connected to LIWAD PostgreSQL'
-      : dataSource === 'supabase'
-        ? 'Reading Supabase fallback — import or seed into PostgreSQL'
-        : 'Local fallback — seed your data into PostgreSQL';
+  const connLabel = fromDatabase
+    ? 'Connected to LIWAD PostgreSQL'
+    : 'Local fallback — seed your data into PostgreSQL';
 
   /* ---------------- main view ---------------- */
 
@@ -1075,16 +1084,11 @@ export default function Admin() {
               { value: 'site', label: 'Site branding' },
             ]}
           />
-          {supabase && (
-            <button className={`btn sm ${fromDatabase ? '' : 'primary'}`} type="button" onClick={handleImportSupabase} disabled={busy}>
-              Import from Supabase
-            </button>
-          )}
-          <button className={`btn sm ${fromDatabase || supabase ? '' : 'primary'}`} type="button" onClick={handleSeedLocal} disabled={busy}>
+          <button className={`btn sm ${fromDatabase ? '' : 'primary'}`} type="button" onClick={handleSeedLocal} disabled={busy}>
             Seed local data
           </button>
           <button className="btn sm" type="button" onClick={handleLogout}>
-            Sign out
+            Sign out ({user.username || user.email})
           </button>
         </div>
       </header>

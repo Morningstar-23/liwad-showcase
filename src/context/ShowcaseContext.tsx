@@ -3,13 +3,17 @@ import type { Project, SiteConfig } from '../types';
 import { projects as localProjects } from '../data';
 import { site as localSite } from '../data/site';
 import { supabase } from '../lib/supabase';
+import { apiFetchPublicData } from '../lib/showcaseApi';
 import { fetchLiveMetrics } from '../lib/liveMetrics';
+
+export type DataSource = 'postgres' | 'supabase' | 'local';
 
 interface ShowcaseContextValue {
   projects: Project[];
   site: SiteConfig;
   loading: boolean;
-  fromSupabase: boolean;
+  dataSource: DataSource;
+  fromDatabase: boolean;
   refresh: () => Promise<void>;
   getProject: (slug?: string) => Project | undefined;
 }
@@ -19,15 +23,26 @@ const ShowcaseContext = createContext<ShowcaseContextValue | null>(null);
 export function ShowcaseProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<Project[]>(localProjects);
   const [site, setSite] = useState<SiteConfig>(localSite);
-  const [loading, setLoading] = useState<boolean>(Boolean(supabase));
-  const [fromSupabase, setFromSupabase] = useState(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [dataSource, setDataSource] = useState<DataSource>('local');
   const reqIdRef = useRef(0);
 
   const refresh = useCallback(async () => {
     const reqId = ++reqIdRef.current;
     let baseList = localProjects;
+    let nextSite = localSite;
+    let source: DataSource = 'local';
 
-    if (supabase) {
+    // 1. Try LIWAD PostgreSQL API first
+    const pg = await apiFetchPublicData();
+    if (reqId !== reqIdRef.current) return;
+
+    if (pg.ok && pg.projects.length > 0) {
+      baseList = [...pg.projects].sort((a, b) => a.order - b.order);
+      if (pg.site) nextSite = pg.site;
+      source = 'postgres';
+    } else if (supabase) {
+      // 2. Fallback to Supabase while migrating
       try {
         const [{ data: projRows, error: projErr }, { data: siteRow, error: siteErr }] = await Promise.all([
           supabase.from('projects').select('data').order('sort_order', { ascending: true }),
@@ -40,28 +55,23 @@ export function ShowcaseProvider({ children }: { children: ReactNode }) {
           baseList = projRows
             .map((r) => r.data as Project)
             .sort((a, b) => a.order - b.order);
-          setFromSupabase(true);
-        } else {
-          baseList = localProjects;
-          setFromSupabase(false);
+          source = 'supabase';
         }
 
         if (!siteErr && siteRow?.data) {
-          setSite(siteRow.data as SiteConfig);
-        } else {
-          setSite(localSite);
+          nextSite = siteRow.data as SiteConfig;
         }
       } catch {
-        baseList = localProjects;
-        setSite(localSite);
-        setFromSupabase(false);
+        /* keep local fallback */
       }
     }
 
     setProjects(baseList);
+    setSite(nextSite);
+    setDataSource(source);
     setLoading(false);
 
-    // Fetch live KPIs in the background without blocking initial page load
+    // 3. Merge live dashboard KPIs in the background
     const liveMap = await fetchLiveMetrics(baseList);
     if (reqId !== reqIdRef.current || Object.keys(liveMap).length === 0) return;
 
@@ -80,7 +90,17 @@ export function ShowcaseProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <ShowcaseContext.Provider value={{ projects, site, loading, fromSupabase, refresh, getProject }}>
+    <ShowcaseContext.Provider
+      value={{
+        projects,
+        site,
+        loading,
+        dataSource,
+        fromDatabase: dataSource === 'postgres',
+        refresh,
+        getProject,
+      }}
+    >
       {children}
     </ShowcaseContext.Provider>
   );
@@ -90,4 +110,4 @@ export function useShowcase() {
   const ctx = useContext(ShowcaseContext);
   if (!ctx) throw new Error('useShowcase must be used inside ShowcaseProvider');
   return ctx;
-} 
+}

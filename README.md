@@ -269,6 +269,11 @@ The initial text, metrics and roadmaps seeded from `src/data/projects/*.ts` were
 ## 10. Updated File Tree
 ```
 liwad-showcase
+├─ api
+│  ├─ .env
+│  ├─ .htaccess
+│  ├─ config.php
+│  └─ index.php
 ├─ index.html
 ├─ package-lock.json
 ├─ package.json
@@ -321,11 +326,13 @@ liwad-showcase
 │  │  ├─ deck.ts
 │  │  ├─ format.ts
 │  │  ├─ gsap.ts
+│  │  ├─ liveMetrics.ts
 │  │  ├─ motion.ts
 │  │  ├─ reveal.ts
 │  │  ├─ roadmap.ts
 │  │  ├─ scene.ts
 │  │  ├─ sections.ts
+│  │  ├─ showcaseApi.ts
 │  │  ├─ smooth.ts
 │  │  └─ supabase.ts
 │  ├─ main.tsx

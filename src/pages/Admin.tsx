@@ -10,12 +10,25 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import type { Session } from '@supabase/supabase-js';
 import type { Feature, LiveLink, Metric, Project, RoadmapItem, Screen, SectionKey, SiteConfig, Status, SystemUser, UserAccess } from '../types';
 import { SECTIONS, sectionHasContent } from '../lib/sections';
 import { statusMeta, statusOrder, projects as localProjects } from '../data';
 import { site as localSite } from '../data/site';
 import { supabase } from '../lib/supabase';
+import {
+  apiAuthStatus,
+  apiDeleteProject,
+  apiGetMe,
+  apiLogin,
+  apiSaveProject,
+  apiSaveSite,
+  apiSeedData,
+  apiSetupAdmin,
+  apiUploadScreen,
+  clearAuthToken,
+  type ShowcaseUser,
+} from '../lib/showcaseApi';
+import { assetUrl } from '../lib/format';
 import { useShowcase } from '../context/ShowcaseContext';
 import { sceneState } from '../lib/scene';
 import { getLenis } from '../lib/smooth';
@@ -33,7 +46,6 @@ interface SegOption<T extends string> {
   dot?: string;
 }
 
-// Same colours as the public `.badge.<status>` styles, so admin and site agree.
 const statusColors: Record<Status, string> = {
   live: '#34d399',
   testing: '#22d3ee',
@@ -160,11 +172,9 @@ function moveItem<T>(arr: T[], from: number, to: number): T[] {
 
 type RowScope = 'screens' | 'links' | 'metrics' | 'features' | 'roadmap' | 'users';
 
-/** Repeating rows carry data-row, so add / remove / reorder can be animated against their DOM nodes. */
 const rowsOf = (scope: RowScope) =>
   Array.from(document.querySelectorAll<HTMLElement>(`#secbody-${scope} [data-row="${scope}"]`));
 
-/** A reorder waiting to be played by a layout effect once React has re-rendered the swapped rows. */
 const pendingMove: { current: { scope: RowScope; from: number; to: number; ta: number; tb: number } | null } = { current: null };
 let removing = false;
 
@@ -191,7 +201,7 @@ function listOps<T extends object>(items: T[], commit: (next: T[]) => void, scop
 }
 
 /* ------------------------------------------------------------------ */
-/* tiny icons (local, so Icons.tsx stays untouched)                    */
+/* tiny icons                                                          */
 /* ------------------------------------------------------------------ */
 
 const paths = {
@@ -376,9 +386,10 @@ const Empty = ({ children }: { children: ReactNode }) => <div className="adm-emp
 
 function Thumb({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  if (!src || failed) return <div className="adm-thumb missing">No preview</div>;
-  return <img src={src} alt={alt} className="adm-thumb" onError={() => setFailed(true)} />;
+  const resolved = assetUrl(src);
+  useEffect(() => setFailed(false), [resolved]);
+  if (!resolved || failed) return <div className="adm-thumb missing">No preview</div>;
+  return <img src={resolved} alt={alt} className="adm-thumb" onError={() => setFailed(true)} />;
 }
 
 function DropZone({ uploading, onFiles }: { uploading: boolean; onFiles: (files: File[]) => void }) {
@@ -485,7 +496,6 @@ function TagInput({ value, onChange, placeholder }: { value: string[]; onChange:
   );
 }
 
-/** Keeps its own text so typing "147180." isn't swallowed by number parsing. */
 function ValueInput({ value, onChange }: { value: number | string; onChange: (v: number | string) => void }) {
   const [text, setText] = useState(String(value));
   useEffect(() => {
@@ -508,8 +518,9 @@ function ValueInput({ value, onChange }: { value: number | string; onChange: (v:
 /* ------------------------------------------------------------------ */
 
 export default function Admin() {
-  const { projects, site, fromSupabase, refresh } = useShowcase();
-  const [session, setSession] = useState<Session | null>(null);
+  const { projects, site, dataSource, fromDatabase, refresh } = useShowcase();
+  const [user, setUser] = useState<ShowcaseUser | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
   const [email, setEmail] = useState('');
@@ -561,27 +572,28 @@ export default function Admin() {
     return [...slugs];
   }, [projects, draft.slug, draft.connects]);
 
-  /* tint the 3D scene with the system being edited */
   useEffect(() => {
     sceneState.accent = isHex(draft.accent) ? draft.accent : '#38bdf8';
     sceneState.intensity = 0.35;
   }, [draft.accent]);
 
-  /* auth */
+  /* auth check against LIWAD PostgreSQL API */
   useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true);
-      return;
-    }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    let cancelled = false;
+    Promise.all([
+      apiAuthStatus().catch(() => ({ needsSetup: false })),
+      apiGetMe(),
+    ]).then(([status, me]) => {
+      if (cancelled) return;
+      setNeedsSetup(status.needsSetup);
+      setUser(me);
       setAuthReady(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_ev, s) => setSession(s));
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  /* load the selected system into the draft */
   useEffect(() => {
     if (!isNew && projects.length > 0) {
       const target = projects.find((p) => p.slug === selectedSlug) ?? projects[0];
@@ -595,7 +607,6 @@ export default function Admin() {
     setSiteDraft(structuredClone(site));
   }, [site]);
 
-  /* warn before closing the tab with unsaved work */
   useEffect(() => {
     if (!(dirty && !isNew) && !siteDirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -606,9 +617,8 @@ export default function Admin() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, isNew, siteDirty]);
 
-  /* Ctrl/Cmd + S saves whichever tab is open */
   useEffect(() => {
-    if (!session) return;
+    if (!user) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -617,11 +627,10 @@ export default function Admin() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tab, session]);
+  }, [tab, user]);
 
-  /* highlight the section currently in view */
   useEffect(() => {
-    if (tab !== 'systems' || !session) return;
+    if (tab !== 'systems' || !user) return;
     const els = Array.from(document.querySelectorAll<HTMLElement>('[data-sec]'));
     if (!els.length) return;
     const bar = document.querySelector<HTMLElement>('.adm-bar');
@@ -634,7 +643,7 @@ export default function Admin() {
           if (e.isIntersecting) seen.add(id);
           else seen.delete(id);
         });
-        if (performance.now() < lockSpy.current) return; // a jump is in flight
+        if (performance.now() < lockSpy.current) return;
         const first = els.find((el) => seen.has(el.dataset.sec ?? ''));
         if (!first) return;
         setActiveSec(first.dataset.sec ?? 'basics');
@@ -644,23 +653,20 @@ export default function Admin() {
     );
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [tab, session, isNew, selectedSlug]);
+  }, [tab, user, isNew, selectedSlug]);
 
-  /* remember which sections are folded */
   useEffect(() => {
     try {
       localStorage.setItem(FOLD_KEY, JSON.stringify(collapsed));
     } catch {
-      /* private mode: folds just won't persist */
+      /* ignore */
     }
   }, [collapsed]);
 
-  /* the editor area fades up when you change tab or sign in */
   useLayoutEffect(() => {
     enter(stage.current, { y: 14 });
-  }, [tab, Boolean(session)]);
+  }, [tab, Boolean(user)]);
 
-  /* rows slide in when added and swap smoothly when reordered */
   useLayoutEffect(() => {
     const key = `${baseline}|${isNew}`;
     const lists: [RowScope, number][] = [
@@ -709,7 +715,6 @@ export default function Admin() {
     setActiveSec(id);
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Measure the sticky bar where it sticks (not where it sits at the top of the page).
     const bar = document.querySelector<HTMLElement>('.adm-bar');
     const stuck = bar ? parseFloat(getComputedStyle(bar).top) + bar.offsetHeight : 200;
     const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - stuck - 14);
@@ -725,7 +730,6 @@ export default function Admin() {
 
   const okToLeave = () => !dirty || window.confirm('You have unsaved changes. Discard them?');
 
-  /** Fade the system editor out, run the change, then fade the new content in. */
   const swapEditor = (change: () => void) => {
     leave(systemForm.current, () => {
       change();
@@ -738,20 +742,29 @@ export default function Admin() {
     leave(stage.current, () => setTab(next), { y: -6 });
   };
 
-  /* ---------------- handlers (Supabase logic) ---------------- */
+  /* ---------------- handlers (PostgreSQL API) ---------------- */
 
-  const handleLogin = async (e: FormEvent) => {
+  const handleAuthSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
     setAuthMsg('');
     setSigningIn(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setSigningIn(false);
-    if (error) setAuthMsg(error.message);
+    try {
+      const signedIn = needsSetup
+        ? await apiSetupAdmin(email, password)
+        : await apiLogin(email, password);
+      setNeedsSetup(false);
+      setUser(signedIn);
+      setPassword('');
+    } catch (err) {
+      setAuthMsg(err instanceof Error ? err.message : 'Sign in failed.');
+    } finally {
+      setSigningIn(false);
+    }
   };
 
-  const handleLogout = async () => {
-    await supabase?.auth.signOut();
+  const handleLogout = () => {
+    clearAuthToken();
+    setUser(null);
   };
 
   const handleSelect = (p: Project) => {
@@ -790,7 +803,6 @@ export default function Admin() {
 
   const handleSaveProject = async (e: FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
     const cleanSlug = slugify(draft.slug);
     if (!cleanSlug) return notify('Slug is required.', 'err');
     if (!isHex(draft.accent)) return notify('Accent colour must be a 6-digit hex like #38bdf8.', 'err');
@@ -800,80 +812,95 @@ export default function Admin() {
 
     setBusy(true);
     const payload: Project = { ...draft, slug: cleanSlug, users: (draft.users ?? []).filter((u) => u.name.trim()) };
-    const { error } = await supabase.from('projects').upsert(
-      {
-        slug: payload.slug,
-        sort_order: Number(payload.order) || 1,
-        status: payload.status,
-        data: payload,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'slug' },
-    );
-    setBusy(false);
-
-    if (error) return notify(`Save failed: ${error.message}`, 'err');
-    setIsNew(false);
-    setSelectedSlug(payload.slug);
-    setBaseline(JSON.stringify(payload));
-    await refresh();
-    notify(`Saved "${payload.shortName}". The site is updated.`);
+    try {
+      await apiSaveProject(payload);
+      setIsNew(false);
+      setSelectedSlug(payload.slug);
+      setBaseline(JSON.stringify(payload));
+      await refresh();
+      notify(`Saved "${payload.shortName}" to PostgreSQL. The site is updated.`);
+    } catch (err) {
+      notify(`Save failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'err');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleDeleteProject = async () => {
-    if (!supabase || isNew) return;
-    if (!window.confirm(`Delete "${draft.name}" from Supabase? This can't be undone.`)) return;
+    if (isNew) return;
+    if (!window.confirm(`Delete "${draft.name}" from PostgreSQL? This can't be undone.`)) return;
     setBusy(true);
-    const { error } = await supabase.from('projects').delete().eq('slug', draft.slug);
-    setBusy(false);
-    if (error) return notify(`Delete failed: ${error.message}`, 'err');
-    setSelectedSlug('');
-    await refresh();
-    notify('System deleted.');
-    window.setTimeout(() => enter(systemForm.current, { y: 10 }), 70);
+    try {
+      await apiDeleteProject(draft.slug);
+      setSelectedSlug('');
+      await refresh();
+      notify('System deleted.');
+      window.setTimeout(() => enter(systemForm.current, { y: 10 }), 70);
+    } catch (err) {
+      notify(`Delete failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'err');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSeedLocal = async () => {
-    if (!supabase) return;
-    if (!window.confirm('Import the local project files + site settings into Supabase? Matching slugs will be updated.')) return;
+    if (!window.confirm('Import the local project files + site settings into PostgreSQL? Matching slugs will be updated.')) return;
     setBusy(true);
+    try {
+      await apiSeedData(localProjects, localSite);
+      await refresh();
+      notify('Imported local systems and site settings into PostgreSQL.');
+    } catch (err) {
+      notify(`Seed failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
 
-    const rows = localProjects.map((p) => ({
-      slug: p.slug,
-      sort_order: p.order,
-      status: p.status,
-      data: p,
-      updated_at: new Date().toISOString(),
-    }));
+  const handleImportSupabase = async () => {
+    if (!supabase) return;
+    if (!window.confirm('Copy all systems & branding currently in Supabase into LIWAD PostgreSQL? Matching slugs will be updated.')) return;
+    setBusy(true);
+    try {
+      const [{ data: projRows, error: pErr }, { data: siteRow, error: sErr }] = await Promise.all([
+        supabase.from('projects').select('data').order('sort_order', { ascending: true }),
+        supabase.from('site_settings').select('data').eq('id', 'main').maybeSingle(),
+      ]);
+      if (pErr) throw new Error(pErr.message);
+      if (sErr) throw new Error(sErr.message);
 
-    const { error: pErr } = await supabase.from('projects').upsert(rows, { onConflict: 'slug' });
-    const { error: sErr } = await supabase.from('site_settings').upsert(
-      { id: 'main', data: localSite, updated_at: new Date().toISOString() },
-      { onConflict: 'id' },
-    );
-    setBusy(false);
+      const list = (projRows ?? []).map((r) => r.data as Project);
+      if (!list.length) {
+        notify('No projects found in Supabase to import.', 'err');
+        return;
+      }
 
-    if (pErr || sErr) return notify(`Seed failed: ${pErr?.message ?? sErr?.message}`, 'err');
-    await refresh();
-    notify('Imported local systems and site settings into Supabase.');
+      await apiSeedData(list, (siteRow?.data as SiteConfig | undefined) ?? undefined);
+      await refresh();
+      notify(`Imported ${list.length} systems from Supabase into PostgreSQL.`);
+    } catch (err) {
+      notify(`Supabase import failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'err');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSaveSite = async (e: FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
     setBusy(true);
-    const { error } = await supabase.from('site_settings').upsert(
-      { id: 'main', data: siteDraft, updated_at: new Date().toISOString() },
-      { onConflict: 'id' },
-    );
-    setBusy(false);
-    if (error) return notify(`Save failed: ${error.message}`, 'err');
-    await refresh();
-    notify('Site branding saved.');
+    try {
+      await apiSaveSite(siteDraft);
+      await refresh();
+      notify('Site branding saved.');
+    } catch (err) {
+      notify(`Save failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'err');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleUploadScreens = async (files: File[]) => {
-    if (!supabase || !files.length) return;
+    if (!files.length) return;
     const cleanSlug = slugify(draft.slug) || 'general';
     setUploading(true);
 
@@ -893,18 +920,12 @@ export default function Admin() {
       }
       outBytes += file.size;
 
-      const ext = file.name.split('.').pop() || 'webp';
-      const base = slugify(file.name.replace(/\.[^.]+$/, '')) || 'screen';
-      const path = `${cleanSlug}/${Date.now()}-${i}-${base}.${ext}`;
-      const { error } = await supabase.storage
-        .from('project-screens')
-        .upload(path, file, { upsert: true, contentType: file.type || undefined });
-      if (error) {
-        failure = error.message;
-        continue;
+      try {
+        const path = await apiUploadScreen(file, cleanSlug);
+        added.push({ src: path, title: original.name.replace(/\.[^.]+$/, ''), caption: '' });
+      } catch (err) {
+        failure = err instanceof Error ? err.message : 'Upload failed';
       }
-      const { data } = supabase.storage.from('project-screens').getPublicUrl(path);
-      added.push({ src: data.publicUrl, title: original.name.replace(/\.[^.]+$/, ''), caption: '' });
     }
 
     setUploading(false);
@@ -920,21 +941,6 @@ export default function Admin() {
 
   /* ---------------- early states ---------------- */
 
-  if (!supabase) {
-    return (
-      <div className="wrap adm-wrap adm-narrow">
-        <div className="panel adm-panel">
-          <span className="eyebrow">Setup required</span>
-          <h1 className="h2 adm-title">Supabase env vars missing</h1>
-          <p>
-            Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> to{' '}
-            <code>.env.local</code> and restart Vite.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   if (!authReady) {
     return (
       <div className="wrap adm-wrap">
@@ -943,21 +949,32 @@ export default function Admin() {
     );
   }
 
-  if (!session) {
+  if (!user) {
     return (
       <div className="wrap adm-wrap adm-narrow">
-        <form className="panel adm-panel adm-form adm-login" onSubmit={handleLogin}>
+        <form className="panel adm-panel adm-form adm-login" onSubmit={handleAuthSubmit}>
           <div className="adm-login-brand">
             <Logo width={30} height={30} />
             <span className="eyebrow">{site.orgShort} showcase</span>
           </div>
-          <h1 className="h2 adm-title">Admin sign in</h1>
-          <p className="adm-login-sub">Edit systems, statuses and screenshots.</p>
+          <h1 className="h2 adm-title">{needsSetup ? 'Create admin account' : 'Admin sign in'}</h1>
+          <p className="adm-login-sub">
+            {needsSetup
+              ? 'First-time PostgreSQL setup — create the primary admin credentials.'
+              : 'Edit systems, statuses and screenshots.'}
+          </p>
           <Field label="Email">
             <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Password">
-            <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Field label="Password" hint={needsSetup ? 'At least 8 characters.' : undefined}>
+            <input
+              type="password"
+              required
+              minLength={needsSetup ? 8 : undefined}
+              autoComplete={needsSetup ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </Field>
           {authMsg && (
             <p className="adm-err" role="alert">
@@ -965,7 +982,7 @@ export default function Admin() {
             </p>
           )}
           <button className="btn primary" type="submit" disabled={signingIn}>
-            {signingIn ? 'Signing in…' : 'Sign in'}
+            {signingIn ? (needsSetup ? 'Creating account…' : 'Signing in…') : needsSetup ? 'Create admin account' : 'Sign in'}
           </button>
         </form>
       </div>
@@ -1025,6 +1042,13 @@ export default function Admin() {
     if (dirty && !isNew && !window.confirm('You have unsaved changes. Leave without saving?')) e.preventDefault();
   };
 
+  const connLabel =
+    dataSource === 'postgres'
+      ? 'Connected to LIWAD PostgreSQL'
+      : dataSource === 'supabase'
+        ? 'Reading Supabase fallback — import or seed into PostgreSQL'
+        : 'Local fallback — seed your data into PostgreSQL';
+
   /* ---------------- main view ---------------- */
 
   return (
@@ -1033,9 +1057,9 @@ export default function Admin() {
         <div>
           <div className="adm-eyebrow-row">
             <span className="eyebrow">CMS editor</span>
-            <span className={`adm-conn ${fromSupabase ? 'on' : ''}`}>
+            <span className={`adm-conn ${fromDatabase ? 'on' : ''}`}>
               <i />
-              {fromSupabase ? 'Connected to Supabase' : 'Local fallback: seed your data to edit live'}
+              {connLabel}
             </span>
           </div>
           <h1 className="h2 adm-title">Manage showcase</h1>
@@ -1051,7 +1075,12 @@ export default function Admin() {
               { value: 'site', label: 'Site branding' },
             ]}
           />
-          <button className={`btn sm ${fromSupabase ? '' : 'primary'}`} type="button" onClick={handleSeedLocal} disabled={busy}>
+          {supabase && (
+            <button className={`btn sm ${fromDatabase ? '' : 'primary'}`} type="button" onClick={handleImportSupabase} disabled={busy}>
+              Import from Supabase
+            </button>
+          )}
+          <button className={`btn sm ${fromDatabase || supabase ? '' : 'primary'}`} type="button" onClick={handleSeedLocal} disabled={busy}>
             Seed local data
           </button>
           <button className="btn sm" type="button" onClick={handleLogout}>
@@ -1276,7 +1305,6 @@ export default function Admin() {
             </div>
 
             <div className="adm-body">
-              {/* live card preview */}
               <div>
                 <span className="adm-cap">Card preview</span>
                 <div className="adm-preview" style={{ '--acc': accent } as CSSProperties}>
@@ -1294,7 +1322,6 @@ export default function Admin() {
                 </div>
               </div>
 
-              {/* BASICS */}
               <Section id="basics" title="Basics" hint="Name, status, colour and tagline" {...sp("basics")}>
                 <div className="adm-field">
                   <span className="adm-label">Status</span>
@@ -1372,7 +1399,6 @@ export default function Admin() {
                 </Field>
               </Section>
 
-              {/* VISIBILITY */}
               <Section id="visibility" {...sp("visibility")} title="Visibility" hint="Choose which parts show on the system page and in the presentation">
                 <div className="adm-chips">
                   {SECTIONS.map(({ key, label, empty }) => {
@@ -1396,7 +1422,6 @@ export default function Admin() {
                 <small className="adm-hint">A section with nothing in it is left out automatically. Switch one off to hide it even when it has content.</small>
               </Section>
 
-              {/* STORY */}
               <Section id="story" title="Problem and solution" hint="Shown on the overview slide" {...sp("story")}>
                 <div className="adm-row2">
                   <Field label="The problem">
@@ -1408,7 +1433,6 @@ export default function Admin() {
                 </div>
               </Section>
 
-              {/* USERS */}
               <Section id="users" {...sp("users")} title="Users" count={users.length} hint="Departments or roles that use this system, shown as cards">
                 {!users.length && <Empty>No users yet. Add the departments that use this system, like Property Section or Finance.</Empty>}
                 {users.map((u, idx) => (
@@ -1444,7 +1468,6 @@ export default function Admin() {
                 <AddButton label="Add user group" onClick={() => patch({ users: [...users, { name: '', access: 'operates' }] })} />
               </Section>
 
-              {/* SCREENS */}
               <Section id="screens" {...sp("screens")} title="Screenshots" count={draft.screens.length} hint="Shown in the gallery and as deck slides">
                 {draft.screens.map((sc, idx) => (
                   <div className="adm-subcard" data-row="screens" key={idx}>
@@ -1474,7 +1497,6 @@ export default function Admin() {
                 <DropZone uploading={uploading} onFiles={(f) => void handleUploadScreens(f)} />
               </Section>
 
-              {/* LIVE LINKS */}
               <Section id="links" {...sp("links")} title="Live links" count={live.length} hint="Each link becomes a switchable tab in the live demo">
                 {!live.length && <Empty>No live links yet. Add one to enable the live demo slide.</Empty>}
                 {live.map((l, idx) => (
@@ -1518,7 +1540,6 @@ export default function Admin() {
                 />
               </Section>
 
-              {/* METRICS */}
               <Section id="metrics" {...sp("metrics")} title="Metrics" count={draft.metrics.length} hint="Numbers animate as counters; text shows as-is">
                 {!draft.metrics.length && <Empty>No metrics yet. Add up to four for the strongest slide.</Empty>}
                 {draft.metrics.map((m, idx) => (
@@ -1560,7 +1581,6 @@ export default function Admin() {
                 <AddButton label="Add metric" onClick={() => patch({ metrics: [...draft.metrics, { label: 'New metric', value: 0 }] })} />
               </Section>
 
-              {/* FEATURES */}
               <Section id="features" {...sp("features")} title="Features" count={draft.features.length} hint="Six per slide in the deck">
                 {!draft.features.length && <Empty>No features yet. Each one becomes a card on the system page.</Empty>}
                 {draft.features.map((f, idx) => (
@@ -1583,7 +1603,6 @@ export default function Admin() {
                 <AddButton label="Add feature" onClick={() => patch({ features: [...draft.features, { title: 'New feature', description: '' }] })} />
               </Section>
 
-              {/* ROADMAP */}
               <Section id="roadmap" {...sp("roadmap")} title="Roadmap" count={roadmap.length} hint="Grouped by stage on the site. Order within a stage is the order shown">
                 {!roadmap.length && <Empty>No milestones yet. Add shipped work, what is in progress, and ideas for later.</Empty>}
                 {roadmap.map((r, idx) => (
@@ -1622,7 +1641,6 @@ export default function Admin() {
                 <AddButton label="Add idea" onClick={() => patch({ roadmap: [...roadmap, { label: 'New idea', state: 'idea' }] })} />
               </Section>
 
-              {/* STACK */}
               <Section id="stack" {...sp("stack")} title="Stack and connections">
                 <div className="adm-field">
                   <span className="adm-label">

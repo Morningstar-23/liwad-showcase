@@ -10,11 +10,21 @@ export const hostOf = (url: string) => {
   }
 };
 
+const devUploadsOrigin = () => {
+  const api =
+    (import.meta.env.VITE_SHOWCASE_API_URL as string | undefined) ||
+    'http://showcase.limaywaterdistrict.gov.ph/api';
+  return api.replace(/\/api\/?$/, '');
+};
+
 export const assetUrl = (src?: string) => {
   if (!src) return src;
   if (/^(https?:|data:|blob:)/i.test(src)) return src;
   const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const clean = src.startsWith('/') ? src : `/${src}`;
+  if (import.meta.env.DEV && clean.startsWith('/uploads/')) {
+    return `${devUploadsOrigin()}${clean}`;
+  }
   if (base && clean.startsWith(`${base}/`)) return clean;
   return `${base}${clean}`;
 };

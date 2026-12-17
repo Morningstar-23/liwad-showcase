@@ -1,12 +1,13 @@
 # LIWAD Systems Showcase
 
-An interactive, web-based presentation, CMS, and portfolio databank for the in-house systems built for **Limay Water District**.
-Instead of building slide decks, you manage each system from the built-in `/admin` editor (backed by Supabase) or local data files, upload screenshots, and present — either as a scroll-driven website or as a fullscreen slide deck generated automatically from the same data.
+An interactive, web-based presentation, CMS, and portfolio databank for the in-house digital systems built for **Limay Water District**.
+Instead of building slide decks, you manage each system from the built-in `/admin` editor (backed by self-hosted PostgreSQL and a PHP API) or local data files, upload screenshots, and present — either as a scroll-driven website or as a fullscreen slide deck generated automatically from the same data.
 
 - **Look:** dark, minimal, technical. 3D wireframe backdrop that re-tints to each system's accent colour.
 - **Motion:** GSAP (ScrollTrigger, timelines), Lenis smooth scrolling, pinned horizontal screenshot gallery, masked text reveals, tilt-on-hover cards, animated counters.
 - **Presentation mode:** keyboard-driven deck with transitions, slide overview, fullscreen, and live-site embeds.
-- **Live CMS (`/admin`):** edit systems, statuses, metrics, roadmaps, branding, and upload screenshots right in the browser via Supabase — with automatic offline fallback to local data files.
+- **Live CMS (`/admin`):** edit systems, statuses, metrics, roadmaps, branding, change admin passwords, and upload screenshots right in the browser via self-hosted PostgreSQL (`liwadDatabase.showcase`) — with automatic offline fallback to local data files.
+- **Automated Metric Sync:** live telemetry and KPI rollups (item counts, stock alerts, kWh consumption, billing, fleet discharge) auto-fetch directly from the production PHP APIs.
 
 ---
 
@@ -14,26 +15,28 @@ Instead of building slide decks, you manage each system from the built-in `/admi
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173  (also reachable on your LAN, e.g. http://<your-ip>:5173)
+npm run dev          # http://localhost:5173  (proxies /api and /uploads to the server)
 ```
 
-### Environment variables (for `/admin` & live Supabase sync)
+### Environment variables (Optional for Local Dev)
 
-Create `.env.local` in the project root (do not commit this file):
+The app works out of the box. If developing from a computer not on the default LAN subnet, create `.env.local` in the project root:
 
 ```env
-VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=<your-supabase-publishable-key>
+# Target server for the Vite API & upload proxy during local development
+VITE_PROXY_TARGET=http://172.16.0.183/showcase
+# Base path if deployed in a subfolder (defaults to '/')
+VITE_BASE=/
 ```
 
-> If `.env.local` is omitted or the machine is offline during a meeting, the showcase automatically falls back to the local files in `src/data/`.
+> If the database or server is offline during a meeting, the showcase automatically falls back to the static files in `src/data/`.
 
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server with hot reload (exposed on the LAN) |
-| `npm run build` | Type-check (`tsc --noEmit`) + production build into `dist/` |
+| `npm run dev` | Dev server with hot reload + automated API proxy |
+| `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serve the production build locally (exposed on the LAN) |
 | `npm run new-project my-slug` | Scaffold a local system data file + screenshot folder |
 
@@ -45,19 +48,19 @@ Requires Node 20+.
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing page: hero, live counters, system cards |
-| `/systems` | Portfolio databank: filter by status, search by name or tech |
-| `/systems/:slug` | Full scroll-driven page for one system |
-| `/present` | Fullscreen deck covering **all** systems |
+| `/` | Landing page: hero, live counters, interactive 3D scene, system cards |
+| `/systems` | Portfolio databank: filter by status, search by name or tech stack |
+| `/systems/:slug` | Full scroll-driven showcase page for an individual system |
+| `/present` | Fullscreen interactive presentation deck covering **all** systems |
 | `/present/:slug` | Fullscreen deck for **one** system (e.g. `/present/ris`) |
-| `/admin` | Protected CMS editor (Supabase Auth) for systems, statuses, screenshots & branding |
+| `/admin` | Protected CMS editor (JWT Auth via PostgreSQL) for systems, statuses, screenshots & branding |
 
 ### Presentation keys
 
 `→` / `Space` next · `←` previous · `F` fullscreen · `O` slide overview · `Esc` exit · swipe on touch screens.
-The slide counter is stored in the URL (`?s=5`), so a refresh keeps your place.
+The slide counter is stored in the URL (`?s=5`), so refreshing keeps your place.
 
-Tip: if you click inside an embedded live site, the iframe takes keyboard focus. Click outside it (or use the on-screen arrows) to get the arrow keys back.
+*Tip: if you click inside an embedded live site, the iframe takes keyboard focus. Click outside it (or use the on-screen arrows) to get arrow-key navigation back.*
 
 ---
 
@@ -65,24 +68,52 @@ Tip: if you click inside an embedded live site, the iframe takes keyboard focus.
 
 ### Option A: Using the browser editor (`/admin`) — recommended
 
-1. Open `/admin` (or click **Edit** in the landing page footer) and sign in with your Supabase admin account.
-2. **First-time setup:** click **Seed local data** in the top bar to import the systems from `src/data/projects/*.ts` and `src/data/site.ts` into Supabase.
+1. Open `/admin` (or click **Edit** in the landing page footer) and sign in using your **Username or Email** and password.
+2. **First-time setup:** If the database is empty, the editor automatically prompts you to create the initial Administrator account. Click **Seed local data** in the top bar to import the seed systems from `src/data/projects/*.ts` and `src/data/site.ts` into PostgreSQL.
 3. From there you can:
    - **Add / edit / delete systems** and change their sort `order` or `accent` color.
-   - **Switch system statuses** (`live`, `development`, `planned`, `maintenance`, `archived`) and toggle **Live Links** (e.g., marking undeployed or staging systems).
-   - **Upload screenshots** directly from the browser into the `project-screens` Supabase Storage bucket.
+   - **Switch system statuses** (`live`, `development`, `planned`, `maintenance`, `archived`) and toggle **Live Links** (e.g., marking undeployed or internal LAN systems).
+   - **Upload screenshots** directly from the browser — images are converted to optimized `.webp` files and stored under `www/showcase/uploads/<slug>/`.
    - **Edit metrics, features, roadmap stages, tech stack, and connected systems.**
-   - **Edit Site Branding** (headline, subtitle, presenter name/role) under the **Site Branding** tab.
-4. Click **Save System** (or **Save Branding**) — `ShowcaseContext` refreshes immediately and all pages and slide decks update automatically.
+   - **Edit Site Branding** (headline, subtitle, presenter name/role) under the **Site branding** tab.
+   - **Change your password** directly from the header without accessing the database.
+4. Click **Save system** (or **Save branding**) — `ShowcaseContext` updates immediately across all open tabs, pages, and presentation decks.
 
-### Supabase backend setup summary
+### PostgreSQL Backend Architecture (`liwadDatabase.showcase`)
 
-- **Tables (Postgres with RLS enabled):**
-  - `projects` (`slug`, `sort_order`, `status`, `data jsonb`, `updated_at`)
-  - `site_settings` (`id`, `data jsonb`, `updated_at`)
-  - Policies: public `SELECT` for presentation viewing; `authenticated`-only `INSERT / UPDATE / DELETE`.
-- **Storage bucket:** `project-screens` (public read, `authenticated` upload/update/delete).
-- **Auth:** admin user created in Supabase Dashboard; public sign-ups disabled.
+The self-hosted backend runs on `LIWAD-SERVER 2` inside the `showcase` schema:
+
+```sql
+-- Schema & Tables
+CREATE SCHEMA IF NOT EXISTS showcase;
+
+CREATE TABLE showcase.projects (
+  slug       text PRIMARY KEY,
+  sort_order integer NOT NULL DEFAULT 1,
+  status     text NOT NULL DEFAULT 'development',
+  data       jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE showcase.site_settings (
+  id         text PRIMARY KEY DEFAULT 'main',
+  data       jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE showcase.users (
+  id            serial PRIMARY KEY,
+  username      text UNIQUE,
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  role          text NOT NULL DEFAULT 'Admin',
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+```
+
+- **Backend Location:** `\\lwd-cml\web\www\showcase\api\`
+- **Credentials Config:** `api/.env` (`DB_HOST`, `DB_USER`, `DB_PASS`, `JWT_SECRET`)
+- **Uploads Directory:** `\\lwd-cml\web\www\showcase\uploads\`
 
 ### Option B: Local fallback / seed files (`src/data/projects/*.ts`)
 
@@ -108,51 +139,55 @@ const project: Project = {
   owner: 'Property Section',
   problem: '...', solution: '...',
   features: [{ title, description }],
-  metrics:  [{ label, value, prefix?, suffix?, decimals? }],   // number = animated counter, string = shown as-is
+  metrics:  [{ label, value, prefix?, suffix?, decimals? }],
   screens:  [{ src: '/projects/ris/inventory.webp', title, caption }],
-  live:     [{ label, url, internal?, note? }],                 // 1+ links, shown as switchable tabs
+  live:     [{ label, url, internal?, note? }],
   tech:     ['Ionic React', 'TypeScript'],
   roadmap:  [{ label, state: 'done' | 'doing' | 'next' }],
-  connects: ['hub'],              // related slugs, shown as chips
+  connects: ['hub'],
 };
 ```
 
-### Screenshots
+---
 
-- Upload new screenshots directly in `/admin`, or place local images in `public/projects/<slug>/` and reference them as `/projects/<slug>/file.webp`.
-- Crop out the browser tab bar and address bar first (the site draws its own browser frame with the URL).
-- Best size: ~1920×880 (the frame is ~2.2:1). `.webp` or `.png` both work.
+## 4. Automated Live Metric Syncing
 
-### Branding
+Rather than manually typing KPIs, `src/lib/liveMetrics.ts` auto-queries lightweight, read-only public summary endpoints in the background:
 
-Default branding lives in `src/data/site.ts` and can be edited live under **Site Branding** in `/admin`. The logo mark is an inline SVG in `src/components/Icons.tsx` (`Logo`) — replace it with your own `<img>` if you want the official seal.
+- **PSMS (Supplies):** `https://psms.limaywaterdistrict.gov.ph/api/showcase-summary`
+  - Fetches: Total catalog items, active stock alerts, low/empty stock counts.
+- **RIS (Materials & Fittings):** `https://ris.limaywaterdistrict.gov.ph/api/showcase-summary`
+  - Fetches: Materials tracked, total units on hand, low-stock items, out-of-stock items.
+- **Electric Monitoring & PSDS:** `https://electric.limaywaterdistrict.gov.ph/api/showcase_summary.php`
+  - Fetches: Active pump stations, yearly kWh consumed, yearly amount billed (₱), billing discrepancy count, fleet discharge (LPS), stations reporting.
+
+*Numbers animate smoothly using fluid responsive counters. Large numbers auto-compact (`147,180.64` → `₱147.2K`) to prevent line wrapping, while full values are preserved on hover tooltip.*
 
 ---
 
-## 4. Embedding the live dashboards (read this before the meeting)
+## 5. Live Dashboard Embedding (Security & Headers)
 
-Each system can be shown live inside the presentation (a **Live demo** slide and a section on each system page).
-Three real-world rules apply, because the browser — not this app — enforces them:
+Each system can be loaded live inside an interactive 1:1 scale browser frame. To permit cross-origin framing from the showcase without opening security holes, the root `.htaccess` on each system is configured with CSP `frame-ancestors`:
 
-1. **HTTPS page cannot embed an HTTP site (mixed content).**
-   `172.16.0.183/...` is plain HTTP on your LAN. If you present from the Vercel (HTTPS) copy, those embeds are blocked — the app detects this and shows an "Open in new tab" fallback.
-   **For the board meeting, run it locally on the office network** (`npm run preview` or `npm run dev`, which is HTTP) and the LAN systems embed fine (while still syncing live edits from Supabase).
-2. **Some sites refuse to be embedded** (response headers `X-Frame-Options: SAMEORIGIN/DENY` or `Content-Security-Policy: frame-ancestors`). If a live view stays blank, that server blocks iframes. Fixes: allow framing from your showcase origin on the dashboard's web server, or use the **Open in new tab** button.
-3. **Internal systems must be reachable from the presenting computer.** The iframe loads in the viewer's browser, so the laptop/projector PC must be on the LAN or VPN.
+```apache
+# Configured in psms, ris, electric, hub, and construction .htaccess:
+Header always unset X-Frame-Options
+Header unset X-Frame-Options
+Header always set Content-Security-Policy "... frame-ancestors 'self' http://localhost:* http://127.0.0.1:* http://172.16.0.183 http://172.16.0.183:* https://*.limaywaterdistrict.gov.ph;"
+```
 
-The live view loads only when you click **Load live view**, so slides stay fast and the production servers aren't hit until you want them to be.
-
----
-
-## 5. Deploying free on Vercel / Cloudflare Pages (optional)
-
-1. Push this folder to a **GitHub repo** (keep `.env.local` out of Git).
-2. On **Vercel** (or **Cloudflare Pages**) → import the repo. Framework preset: **Vite**, build `npm run build`, output `dist`. (`vercel.json` and `public/_redirects` handle SPA routing.)
-3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the hosting provider's **Environment Variables** so your deployed site and local `npm run preview` share the same live Supabase database.
-
-Notes:
-- Your dashboards' private repos are **not** touched or needed. The showcase only uses screenshots + URLs.
-- Screenshots may contain real inventory / billing numbers. A public Vercel URL is accessible to anyone with the link. For internal use, either present from `localhost`, or put the site behind access control (e.g. Cloudflare Pages + Cloudflare Access on its free tier).
+### Apache VirtualHost (`httpd-vhosts.conf`)
+```apache
+<VirtualHost *:80>
+    ServerName showcase.limaywaterdistrict.gov.ph
+    DocumentRoot "d:/web/www/showcase"
+    <Directory "d:/web/www/showcase/">
+        Options +FollowSymLinks -Indexes
+        AllowOverride All
+        Require all granted
+    </Directory>
+</VirtualHost>
+```
 
 ---
 
@@ -160,14 +195,13 @@ Notes:
 
 | Choice | Why |
 |---|---|
-| **Vite + React + TypeScript** | Fast static/SPA toolchain. Deploys anywhere for free and runs easily on the office LAN. |
-| **Not Next.js** | Nothing here needs server rendering or custom API routes — Vite is simpler, faster to start, and works offline. |
-| **Supabase (`@supabase/supabase-js`)** | Postgres (`jsonb`), Auth, and Storage power the `/admin` browser CMS with zero backend code to host, while falling back cleanly to local `.ts` files when offline. |
-| **GSAP + ScrollTrigger** | Pinned scroll gallery, scrubbing, timelines, text reveals, counters, slide transitions. |
-| **Lenis** | Smooth inertial scrolling, synced to GSAP's ticker. |
-| **three.js + @react-three/fiber** | The 3D wireframe core, particle field and grid floor behind everything. |
-| **Plain CSS with variables** | Full control over the look, no framework lock-in. Theme tokens are at the top of `src/styles/global.css`. |
-| **@fontsource fonts** | Space Grotesk, Inter, JetBrains Mono are bundled — works offline on the office LAN. |
+| **Vite + React + TypeScript** | Extremely fast static SPA toolchain with instant HMR and dev server proxying. |
+| **Self-Hosted PostgreSQL (`showcase`)** | Powered by `LIWAD-SERVER 2` (`liwadDatabase`). No external SaaS limits, zero monthly costs, 100% data ownership. |
+| **PHP REST API + JWT** | Lightweight backend running on WAMP Apache. Handles auth, bcrypt passwords, JSONB storage, and WebP uploads. |
+| **GSAP + ScrollTrigger** | High-performance scrubbed timelines, text reveal masks, pinned screenshot galleries, and smooth slide transitions. |
+| **Lenis** | Smooth inertial scrolling synced with GSAP's ticker. |
+| **three.js + @react-three/fiber** | Real-time 3D wireframe core, reactive particle fields, and floor grid that dynamically tint to the active system's accent color. |
+| **Offline-First Resilience** | If network connections drop or the server is unreachable, the frontend automatically falls back to bundled `.ts` data files. |
 
 ---
 
@@ -175,186 +209,77 @@ Notes:
 
 ```text
 liwad-showcase/
+├─ api/                          # Self-hosted PHP backend
+│  ├─ .env                       # DB credentials & JWT secret
+│  ├─ .htaccess                  # Apache routing for API endpoints
+│  ├─ config.php                 # PDO PostgreSQL connection & JWT helpers
+│  └─ index.php                  # Public summaries, auth, CRUD & upload handlers
 ├─ index.html
-├─ package-lock.json
 ├─ package.json
 ├─ public/
 │  ├─ favicon.svg
-│  ├─ projects/
-│  │  ├─ construction/overview.webp
-│  │  ├─ electric/
-│  │  │  ├─ dashboard.webp
-│  │  │  └─ psds.webp
-│  │  ├─ hub/gateway.webp
-│  │  ├─ psms/inventory.webp
-│  │  └─ ris/inventory.webp
-│  └─ _redirects                 SPA fallback (Cloudflare/Netlify)
-├─ scripts/
-│  └─ new-project.mjs            local scaffold command
-├─ src/
-│  ├─ App.tsx                    routes, loading gate & scene transitions
-│  ├─ main.tsx                   router + ShowcaseProvider root
-│  ├─ types.ts                   Project & SiteConfig schemas
-│  ├─ components/
-│  │  ├─ Chars.tsx
-│  │  ├─ Counter.tsx
-│  │  ├─ Icons.tsx
-│  │  ├─ LiveEmbed.tsx
-│  │  ├─ Nav.tsx
-│  │  ├─ ProjectCard.tsx
-│  │  ├─ Scene3D.tsx
-│  │  ├─ Shot.tsx
-│  │  └─ StatusBadge.tsx
-│  ├─ context/
-│  │  └─ ShowcaseContext.tsx     fetches Supabase data with local fallback
-│  ├─ data/
-│  │  ├─ index.ts                auto-registers local projects, status labels
-│  │  ├─ site.ts                 default headline, presenter, org
-│  │  └─ projects/
-│  │     ├─ construction.ts
-│  │     ├─ electric.ts
-│  │     ├─ hub.ts
-│  │     ├─ psms.ts
-│  │     └─ ris.ts
-│  ├─ lib/
-│  │  ├─ deck.ts                 auto-generates presentation slides
-│  │  ├─ format.ts
-│  │  ├─ gsap.ts
-│  │  ├─ index.ts
-│  │  ├─ reveal.ts
-│  │  ├─ scene.ts
-│  │  ├─ smooth.ts
-│  │  └─ supabase.ts             Supabase client initialization
-│  ├─ pages/
-│  │  ├─ Admin.tsx               browser CMS editor (/admin)
-│  │  ├─ Home.tsx
-│  │  ├─ Present.tsx
-│  │  ├─ ProjectPage.tsx
-│  │  └─ Systems.tsx
-│  └─ styles/
-│     └─ global.css              design system + admin styles
-├─ tsconfig.json
-├─ vercel.json
-└─ vite.config.ts
-```
-
-### How the deck is built
-`src/lib/deck.ts` turns each project into slides: title → overview → capabilities (6 per slide) → one slide per screenshot → metrics → live demo → stack & roadmap. Add a screenshot or feature in `/admin` and the deck grows automatically. Add a new slide type by extending the `Slide` union there and adding a case in `SlideView` (`src/pages/Present.tsx`).
-
----
-
-## 8. Project summary (the five seeded systems)
-
-| # | System | Initial Status | What it is |
-|---|---|---|---|
-| 1 | **PSMS** — Property Supplies Management System | Live | Office supplies inventory with stock IN/OUT, ledger, reports, alerts |
-| 2 | **RIS** — Request & Issuance System | Live | Requisitions, maintenance orders, materials & fittings ledger, QR items, physical count |
-| 3 | **Electric Monitoring & PSDS** | Live | Pump-station electricity bills + station datasheets in two workspaces |
-| 4 | **LIWAD Master Hub** | In development | View-only executive roll-up of PSMS and RIS *(status & links configurable in `/admin`)* |
-| 5 | **Construction Orders & Payroll** | In development | Job-order time in/out, approvals, calendar, payroll |
-
-### ⚠️ Review the draft content
-The initial text, metrics and roadmaps seeded from `src/data/projects/*.ts` were **drafted from your screenshots**. Update any numbers, statuses, owners, live links, and roadmap milestones directly in `/admin`.
-
----
-
-## 9. Ideas for later
-
-- A `/compare` view or a status timeline across all systems.
-- Per-project password gate or Cloudflare Access for public deployments.
-- Drag-and-drop reordering for systems and screenshots inside `/admin`.
-- Export a deck to PDF (browser print of `/present/:slug` works; a print stylesheet would polish it).
-
-
-## 10. Updated File Tree
-```
-liwad-showcase
-├─ api
-│  ├─ .env
-│  ├─ .htaccess
-│  ├─ config.php
-│  └─ index.php
-├─ index.html
-├─ package-lock.json
-├─ package.json
-├─ public
-│  ├─ favicon.svg
-│  ├─ projects
-│  │  ├─ construction
-│  │  │  └─ overview.webp
-│  │  ├─ electric
-│  │  │  ├─ dashboard.webp
-│  │  │  └─ psds.webp
-│  │  ├─ hub
-│  │  │  └─ gateway.webp
-│  │  ├─ psms
-│  │  │  ├─ inventory.webp
-│  │  │  └─ ledger.png
-│  │  └─ ris
-│  │     └─ inventory.webp
+│  ├─ projects/                  # Default fallback screenshots
 │  └─ _redirects
-├─ scripts
-│  └─ new-project.mjs
-├─ src
-│  ├─ App.tsx
-│  ├─ components
-│  │  ├─ Audience.tsx
-│  │  ├─ CardSwap.css
-│  │  ├─ CardSwap.d.ts
-│  │  ├─ CardSwap.jsx
-│  │  ├─ Chars.tsx
-│  │  ├─ Counter.tsx
-│  │  ├─ HeroSwap.tsx
-│  │  ├─ Icons.tsx
-│  │  ├─ Lightbox.tsx
-│  │  ├─ LiveEmbed.tsx
-│  │  ├─ Nav.tsx
-│  │  ├─ PillTrack.tsx
-│  │  ├─ ProjectCard.tsx
-│  │  ├─ Roadmap.tsx
-│  │  ├─ Scene3D.tsx
-│  │  ├─ ScreenExplorer.tsx
-│  │  ├─ Shot.tsx
-│  │  ├─ StackPanel.tsx
-│  │  └─ StatusBadge.tsx
-│  ├─ context
-│  │  └─ ShowcaseContext.tsx
-│  ├─ data
-│  │  ├─ index.ts
-│  │  ├─ projects
-│  │  │  ├─ construction.ts
-│  │  │  ├─ electric.ts
-│  │  │  ├─ hub.ts
-│  │  │  ├─ psms.ts
-│  │  │  └─ ris.ts
-│  │  └─ site.ts
-│  ├─ lib
-│  │  ├─ deck.ts
-│  │  ├─ format.ts
-│  │  ├─ gallery.ts
-│  │  ├─ gsap.ts
-│  │  ├─ liveMetrics.ts
-│  │  ├─ motion.ts
-│  │  ├─ reveal.ts
-│  │  ├─ roadmap.ts
-│  │  ├─ scene.ts
-│  │  ├─ sections.ts
-│  │  ├─ showcaseApi.ts
-│  │  ├─ smooth.ts
-│  │  └─ supabase.ts
-│  ├─ main.tsx
-│  ├─ pages
-│  │  ├─ Admin.tsx
-│  │  ├─ Home.tsx
-│  │  ├─ Present.tsx
-│  │  ├─ ProjectPage.tsx
-│  │  └─ Systems.tsx
-│  ├─ styles
-│  │  ├─ gallery.css
-│  │  └─ global.css
-│  └─ types.ts
+├─ src/
+│  ├─ App.tsx                    # Route definitions, loading gate & page transitions
+│  ├─ main.tsx                   # Entry point with basename routing
+│  ├─ types.ts                   # TypeScript interfaces (Project, Metric, User, etc.)
+│  ├─ components/
+│  │  ├─ Audience.tsx            # "Who uses it" cards
+│  │  ├─ CardSwap.css            # Card animation styles
+│  │  ├─ CardSwap.d.ts           # CardSwap declarations
+│  │  ├─ CardSwap.jsx            # Card animation utilities
+│  │  ├─ Chars.tsx               # Character reveal animation wrapper
+│  │  ├─ Counter.tsx             # Animated tabular numerical counters
+│  │  ├─ HeroSwap.tsx            # Hero title swapping
+│  │  ├─ Icons.tsx               # SVG icon library & official seal
+│  │  ├─ Lightbox.tsx            # Fullscreen screenshot lightbox
+│  │  ├─ LiveEmbed.tsx           # Scaled, native 1:1 responsive iframe embedder
+│  │  ├─ Nav.tsx                 # Navigation bar with PillTrack
+│  │  ├─ PillTrack.tsx           # Sliding glow-pill selector
+│  │  ├─ ProjectCard.tsx         # 3D interactive tilt cards
+│  │  ├─ Roadmap.tsx             # Timeline milestones & drifting ideas track
+│  │  ├─ Scene3D.tsx             # Three.js wireframe canvas
+│  │  ├─ ScreenExplorer.tsx      # Filterable screenshot explorer
+│  │  ├─ Shot.tsx                # Browser frame container & asset resolver
+│  │  ├─ StackPanel.tsx          # Tech badges & connected systems graph
+│  │  └─ StatusBadge.tsx         # Live status indicator with pulse animation
+│  ├─ context/
+│  │  └─ ShowcaseContext.tsx     # State manager: loads PostgreSQL data + live telemetry
+│  ├─ data/
+│  │  ├─ index.ts                # Auto-registers local system templates
+│  │  ├─ site.ts                 # Default branding & presenter config
+│  │  └─ projects/               # Local fallback data files (psms, ris, electric, etc.)
+│  ├─ lib/
+│  │  ├─ deck.ts                 # Dynamic presentation slide generator
+│  │  ├─ format.ts               # Metric formatting, compaction & assetUrl resolver
+│  │  ├─ gallery.ts              # Screenshot tagging & scroll highlight helpers
+│  │  ├─ liveMetrics.ts          # Automated live telemetry fetcher for dashboards
+│  │  ├─ motion.ts               # GSAP transition primitives
+│  │  ├─ showcaseApi.ts          # Frontend API client for authentication & CRUD
+│  │  ├─ scene.ts                # Three.js scene state controller
+│  │  └─ smooth.ts               # Lenis smooth scroll provider
+│  ├─ pages/
+│  │  ├─ Admin.tsx               # Browser CMS editor, account manager & screenshot uploader
+│  │  ├─ Home.tsx                # Hero landing page & system directory
+│  │  ├─ Present.tsx             # Fullscreen presentation mode
+│  │  ├─ ProjectPage.tsx         # Deep-dive scroll presentation for one system
+│  │  └─ Systems.tsx             # Searchable, filterable databank
+│  └─ styles/
+│     ├─ gallery.css             # Screenshot explorer styles
+│     └─ global.css              # Design system tokens, typography & admin layouts
 ├─ tsconfig.json
-├─ vercel.json
-└─ vite.config.ts
-
+└─ vite.config.ts                # Local proxy, base path & build settings
 ```
+
+---
+
+## 8. Registered Systems Summary
+
+| # | System | Category | Source / Backend | Live Domain / LAN |
+|---|---|---|---|---|
+| 1 | **PSMS** — Property Supplies Management System | Inventory | PostgreSQL + PHP API | `https://psms.limaywaterdistrict.gov.ph` |
+| 2 | **RIS** — Request & Issuance System | Inventory & Operations | PostgreSQL + PHP API | `https://ris.limaywaterdistrict.gov.ph` |
+| 3 | **Electric Monitoring & PSDS** | Monitoring & Fleet Data | PostgreSQL + PHP API | `https://electric.limaywaterdistrict.gov.ph` |
+| 4 | **LIWAD Master Hub** | Executive Dashboard | Cross-system Aggregator | `http://172.16.0.183/hub/hub` *(Office LAN)* |
+| 5 | **Construction Orders & Payroll** | Operations & Payroll | PostgreSQL + PHP API | `http://172.16.0.183/construction/` *(Office LAN)* |
